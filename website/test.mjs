@@ -17,7 +17,14 @@ test('both deployment bases: static locale links, assets, doc structure and no J
       assert.ok(html.includes(`href="${base}styles.css"`));
       assert.ok(html.includes(`href="${base}favicon.svg"`));
       assert.ok(html.includes(`href="${other}" hreflang=`));
-      assert.ok(html.includes('https://github.com/FluentHaze/ViewCheck/releases'));
+      assert.ok(html.includes('https://github.com/FluentHaze/ViewCheck/releases/tag/v0.1.1'));
+      const packages=[...html.matchAll(/href="(https:\/\/github\.com\/FluentHaze\/ViewCheck\/releases\/download\/v0\.1\.1\/[^"]+)"/g)].map(x=>x[1]);
+      assert.deepEqual(packages, [
+        'https://github.com/FluentHaze/ViewCheck/releases/download/v0.1.1/ViewCheck-0.1.1-mac-arm64.dmg',
+        'https://github.com/FluentHaze/ViewCheck/releases/download/v0.1.1/ViewCheck-0.1.1-mac-arm64.zip'
+      ]);
+      assert.ok(html.includes('v0.1.0'));
+      assert.ok(html.includes('Intel'));
       assert.equal((html.match(/<h1>/g) ?? []).length, 1);
       assert.equal((html.match(/<details>/g) ?? []).length, 4);
       assert.doesNotMatch(html, /<script\b/i);

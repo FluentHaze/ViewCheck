@@ -10,7 +10,22 @@ const base = args.length === 0 ? '/' : args[0] === '--base' && args.length === 2
 if (!/^\/(?:[a-zA-Z0-9_-]+\/)*$/.test(base)) throw new Error('Usage: node build.mjs [--base /ViewCheck/]');
 
 const repo = 'https://github.com/FluentHaze/ViewCheck';
-const release = repo + '/releases';
+// Verified release metadata. Update all three values only after checking the published page and assets.
+// Missing or invalid metadata is a build error.
+const verifiedRelease = Object.freeze({
+  page: 'https://github.com/FluentHaze/ViewCheck/releases/tag/v0.1.1',
+  dmg: 'https://github.com/FluentHaze/ViewCheck/releases/download/v0.1.1/ViewCheck-0.1.1-mac-arm64.dmg',
+  zip: 'https://github.com/FluentHaze/ViewCheck/releases/download/v0.1.1/ViewCheck-0.1.1-mac-arm64.zip',
+});
+const release = verifiedRelease.page;
+if (release !== repo + '/releases/tag/v0.1.1') throw new Error('Awaiting verified v0.1.1 release URL.');
+for (const [kind, value] of Object.entries({dmg: verifiedRelease.dmg, zip: verifiedRelease.zip})) {
+  if (typeof value !== 'string') throw new Error('Awaiting verified macOS '+kind+' asset URL.');
+  const url = new URL(value);
+  if (url.protocol !== 'https:' || url.origin !== 'https://github.com' || url.username || url.password || url.search || url.hash
+    || !url.pathname.startsWith('/FluentHaze/ViewCheck/releases/download/v0.1.1/')
+    || !url.pathname.toLowerCase().endsWith('.'+kind)) throw new Error('Invalid verified release asset: '+kind);
+}
 const escape = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 const logo = '<span class="brandmark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="8" fill="#263fba"/><path d="M7.5 9a2 2 0 0 1 2-2H13m11.5 2a2 2 0 0 0-2-2H19M7.5 23a2 2 0 0 0 2 2H13m11.5-2a2 2 0 0 1-2 2H19" stroke="white" stroke-width="1.75" stroke-linecap="round"/><path d="m10.5 15.5 4 4.25 7.5-8" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>View<span class="brand-accent">Check</span></span>';
 const githubIcon = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .8a11.2 11.2 0 0 0-3.54 21.83c.56.1.76-.24.76-.54v-2.1c-3.1.68-3.76-1.32-3.76-1.32-.5-1.27-1.24-1.6-1.24-1.6-1.02-.7.08-.68.08-.68 1.13.08 1.73 1.16 1.73 1.16 1 .1.15 2.42 3.24 1.72.1-.73.4-1.23.71-1.51-2.48-.28-5.1-1.24-5.1-5.53 0-1.22.44-2.22 1.16-3.01-.12-.29-.5-1.42.11-2.96 0 0 .95-.3 3.08 1.15a10.7 10.7 0 0 1 5.61 0c2.13-1.45 3.07-1.15 3.07-1.15.62 1.54.24 2.67.12 2.96.72.79 1.16 1.79 1.16 3.01 0 4.3-2.62 5.24-5.12 5.5.4.35.76 1.03.76 2.08v3c0 .3.2.65.77.54A11.2 11.2 0 0 0 12 .8z"/></svg>';
@@ -79,7 +94,7 @@ function home(lang, c) {
 <div class="feature-grid">${c.features.map(s=>`<article class="feature"><div class="feature-icon">${icon(s.icon)}</div><h3>${s.title}</h3><p>${s.text}</p></article>`).join('')}</div>
 <aside class="localbox"><div class="local-icon"><svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 4 30 9v9c0 7-7 12-12 14C13 30 6 25 6 18V9z" stroke-linejoin="round"/><path d="m12 18 4 4 8-8" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><h3>${c.localTitle}</h3><p>${c.localCopy}</p><p class="note">${c.localNote}</p></div></aside>
 </div></section>
-<section id="start" class="start-section"><div class="site-shell section-inner start-grid"><div class="start-copy"><p class="eyebrow">${c.gettingEyebrow}</p><h2>${c.gettingTitle}</h2><p>${c.gettingCopy}</p><div class="start-actions"><a href="${repo}" class="button primary">${githubIcon} ${c.repoButton} ${arrow}</a><a href="${release}" class="button secondary">${c.releaseButton} ${arrow}</a></div></div><div class="buildbox"><div class="code-head"><span>${c.buildLabel}</span><span class="code-shell">TERMINAL</span></div><pre><code>${c.commands.map(escape).join('\n')}</code></pre><p>${c.buildCopy}</p></div></div></section>
+<section id="start" class="start-section"><div class="site-shell section-inner start-grid"><div class="start-copy"><p class="eyebrow">${c.gettingEyebrow}</p><h2>${c.gettingTitle}</h2><p>${c.gettingCopy}</p><div class="start-actions"><a href="${escape(verifiedRelease.dmg)}" class="button primary">${c.downloadDmg} ${arrow}</a><a href="${escape(verifiedRelease.zip)}" class="button secondary">${c.downloadZip} ${arrow}</a></div><div class="release-links"><a href="${escape(release)}">${c.releaseButton} ${arrow}</a><a href="${repo}">${c.repoButton} ${arrow}</a></div><div class="release-guide"><p><strong>${c.installTitle}</strong> ${c.installCopy}</p><p><strong>${c.securityTitle}</strong> ${c.securityCopy}</p><p><strong>${c.updateTitle}</strong> ${c.updateCopy}</p></div></div><div class="buildbox"><div class="code-head"><span>${c.buildLabel}</span><span class="code-shell">TERMINAL</span></div><pre><code>${c.commands.map(escape).join('\n')}</code></pre><p>${c.buildCopy}</p></div></div></section>
 <section class="faq-section"><div class="site-shell section-inner faq-grid"><h2>${c.faqTitle}</h2><div class="faq-list">${c.questions.map(x=>`<details><summary>${x.q}<span aria-hidden="true">+</span></summary><p>${x.a}</p></details>`).join('')}</div></div></section>
 </main><footer><div class="site-shell footer-inner"><div><a class="brand" href="#top">${logo}</a><p>${c.footer}</p></div><div class="footer-links"><a href="${repo}">GitHub</a><a href="#top">${c.backTop} ↑</a><span>${c.copyright}</span></div></div></footer></body></html>\n`;
 }

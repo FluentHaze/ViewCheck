@@ -23,4 +23,4 @@ Optional real browser regression: with Node.js 22+ and Google Chrome installed, 
 
 ## Content and links
 
-Edit `src/content.mjs` to update both locale pages; styles and favicon are stored in `src/`. Do not link installers until the actual published release assets and compatibility are verified. Release references currently point to the GitHub Releases list; no fictional downloads or platform support badges are shown.
+Edit `src/content.mjs` to update both locale pages; styles and favicon are stored in `src/`. Do not link installers until the actual published release assets and compatibility are verified. The three values in `verifiedRelease` in `build.mjs` must match the verified public release page and actual Apple Silicon DMG/ZIP assets. A missing or invalid value fails generation rather than silently linking to an unverified package. Update both locales and regression expectations whenever the confirmed release version changes.

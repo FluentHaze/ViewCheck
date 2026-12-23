@@ -227,3 +227,11 @@ footer { border-top: 1px solid var(--line); background: #f9fbfd; }
   .footer-links span { flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *,*::before,*::after { transition: none !important; } }
+
+/* Release delivery and installation guidance. */
+.release-links { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 8px; }
+.release-links a { display: inline-flex; align-items: center; min-height: 44px; gap: 6px; color: var(--blue); font-size: 13px; font-weight: 640; }
+.release-links a:hover { text-decoration: underline; }
+.release-guide { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 13px; display: grid; gap: 10px; }
+.release-guide p { font-size: 13px; line-height: 1.75; }
+.release-guide strong { color: var(--ink); }
