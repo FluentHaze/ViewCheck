@@ -1,6 +1,6 @@
 {
   "name": "viewcheck",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Local visual QA for AI-assisted frontend development",
   "private": true,
   "type": "module",

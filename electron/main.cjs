@@ -153,6 +153,16 @@ async function capture(run, view, controller) {
   try {
     const result = await Promise.race([
       (async () => {
+        // The native window can be clamped to the monitor work area (notably on
+        // Windows). Emulate the requested CSS viewport independently of it.
+        // This fixed, main-process-only CDP session is never exposed to the page.
+        wc.debugger.attach("1.3");
+        await wc.debugger.sendCommand("Emulation.setDeviceMetricsOverride", {
+          width: view.width,
+          height: view.height,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
         await win.loadURL(run.url);
         if (controller.cancelled) throw Error("已取消");
         await delay(700);
@@ -164,15 +174,18 @@ async function capture(run, view, controller) {
           throw Error(
             "渲染视口与指定尺寸不一致：" + data.width + "x" + data.height,
           );
-        let image = await wc.capturePage();
+        const screenshot = await wc.debugger.sendCommand("Page.captureScreenshot", {
+          format: "png",
+          fromSurface: true,
+          captureBeyondViewport: true,
+          clip: { x: 0, y: 0, width: view.width, height: view.height, scale: 1 },
+        });
+        const png = Buffer.from(screenshot.data, "base64");
+        const image = nativeImage.createFromBuffer(png);
         if (image.isEmpty()) throw Error("Chromium 未生成截图");
         const size = image.getSize();
         if (size.width !== view.width || size.height !== view.height)
-          image = image.resize({
-            width: view.width,
-            height: view.height,
-            quality: "best",
-          });
+          throw Error("截图与指定尺寸不一致：" + size.width + "x" + size.height);
         if (controller.cancelled) throw Error("已取消");
         const success = {
           ...base,
@@ -192,7 +205,7 @@ async function capture(run, view, controller) {
           });
         const filename = store.imagePath(run.id, success);
         await fs.mkdir(path.dirname(filename), { recursive: true });
-        await fs.writeFile(filename, image.toPNG());
+        await fs.writeFile(filename, png);
         return success;
       })(),
       new Promise((_, reject) => {

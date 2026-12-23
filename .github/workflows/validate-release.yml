@@ -3,7 +3,7 @@ name: ViewCheck macOS release validation
 on:
   push:
     branches:
-      - "ci/viewcheck-v*"
+      - "fix/viewport-v012*"
   workflow_dispatch:
     inputs:
       sha:
@@ -22,7 +22,7 @@ jobs:
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: "false"
       EXPECTED_SHA: ${{ inputs.sha || github.sha }}
-      VERSION: "0.1.1"
+      VERSION: "0.1.2"
     steps:
       - name: Validate immutable input
         shell: bash
@@ -103,17 +103,25 @@ jobs:
           shasum -c "SHA256SUMS-v$VERSION.txt"
       - name: Launch packaged app in isolated profile
         run: node tests/packaged-smoke.cjs "$PWD/release/mac-arm64/ViewCheck.app/Contents/MacOS/ViewCheck"
+      - name: Native upgrade and rollback from published v0.1.1
+        run: |
+          curl --fail --location --retry 2 'https://github.com/FluentHaze/ViewCheck/releases/download/v0.1.1/ViewCheck-0.1.1-mac-arm64.zip' -o "$RUNNER_TEMP/previous.zip"
+          echo '9d2e2b053e1eea05c50bf0e2854d99e831a3e59357d084ff7d7c9152bf5bfa49  '"$RUNNER_TEMP/previous.zip" | shasum -a 256 -c
+          mkdir "$RUNNER_TEMP/previous"
+          ditto -x -k "$RUNNER_TEMP/previous.zip" "$RUNNER_TEMP/previous"
+          node tests/mac-update-smoke.cjs "$RUNNER_TEMP/previous/ViewCheck.app" "$PWD/release/ViewCheck-0.1.2-mac-arm64.dmg"
+          node tests/mac-rollback-smoke.cjs "$RUNNER_TEMP/previous/ViewCheck.app" "$PWD/release/mac-arm64/ViewCheck.app"
       - name: Upload exact validated release candidate (not a Release)
         uses: actions/upload-artifact@v4
         with:
-          name: viewcheck-v0.1.1-mac-arm64-validation-only
+          name: viewcheck-v0.1.2-mac-arm64-validation-only
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
           path: |
-            release/ViewCheck-0.1.1-mac-arm64.dmg
-            release/ViewCheck-0.1.1-mac-arm64.zip
-            release/ViewCheck-0.1.1-mac-arm64.dmg.blockmap
-            release/ViewCheck-0.1.1-mac-arm64.zip.blockmap
+            release/ViewCheck-0.1.2-mac-arm64.dmg
+            release/ViewCheck-0.1.2-mac-arm64.zip
+            release/ViewCheck-0.1.2-mac-arm64.dmg.blockmap
+            release/ViewCheck-0.1.2-mac-arm64.zip.blockmap
             release/latest-mac.yml
-            release/SHA256SUMS-v0.1.1.txt
+            release/SHA256SUMS-v0.1.2.txt

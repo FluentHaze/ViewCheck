@@ -77,7 +77,7 @@ function App() {
   const [guideOpen, setGuideOpen] = useState(false);
   const [updateOpen, setUpdateOpen] = useState(false);
   const [update, setUpdate] = useState<UpdateState>({
-    currentVersion: "0.1.1",
+    currentVersion: "0.1.2",
     status: "idle",
     platform: "mac",
   });

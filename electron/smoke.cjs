@@ -41,7 +41,7 @@ exports.smoke = async function ({
     }
     res.writeHead(200, { "content-type": "text/html" });
     res.end(
-      `<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ViewCheck fixture</title><style>body{margin:0;background:${revision ? "#c4eedf" : "#e4ebfb"}}h1{font:28px sans-serif}.wide{width:${revision ? "200" : "700"}px;background:#d36;height:80px}.clip{overflow:hidden;width:60px;white-space:nowrap}</style><h1>Fixture revision ${revision}</h1><div class="wide"></div><p class="clip">This content is visibly clipped by design</p><a href="#missing">missing</a><script>console.error('fixture error');</script></html>`,
+      `<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ViewCheck fixture</title><style>body{margin:0;background:${revision ? "#c4eedf" : "#e4ebfb"}}h1{font:28px sans-serif}.wide{width:${revision ? "200" : "700"}px;background:#d36;height:80px}.clip{overflow:hidden;width:60px;white-space:nowrap}.bottom-marker{position:fixed;left:20px;bottom:0;width:26px;height:12px;background:#ed1c24;z-index:100}</style><h1>Fixture revision ${revision}</h1><div class="wide"></div><p class="clip">This content is visibly clipped by design</p><a href="#missing">missing</a><div class="bottom-marker"></div><script>console.error('fixture error');</script></html>`,
     );
   });
   await new Promise((resolve, reject) => {
@@ -90,7 +90,7 @@ exports.smoke = async function ({
       url: base,
       viewports: [
         { label: "手机", width: 390, height: 844 },
-        { label: "桌面", width: 1000, height: 700 },
+        { label: "桌面", width: 1440, height: 900 },
       ],
     };
     const pid = await evaluate(
@@ -126,6 +126,19 @@ exports.smoke = async function ({
       ),
     );
     assert.deepEqual(image.getSize(), { width: 390, height: 844 });
+    const bottomMarker = (img, width, height) => {
+      const pixels = img.toBitmap();
+      const offset = ((height - 5) * width + 30) * 4;
+      assert(pixels[offset + 2] > 220 && pixels[offset + 1] < 60 && pixels[offset] < 80,
+        "bottom marker missing or distorted: " + [...pixels.subarray(offset, offset + 4)]);
+    };
+    bottomMarker(image, 390, 844);
+    const desktop = nativeImage.createFromDataURL(
+      await evaluate("window.viewcheck.image(" + JSON.stringify(first) + ",'1440x900')")
+    );
+    assert.deepEqual(desktop.getSize(), { width: 1440, height: 900 });
+    bottomMarker(desktop, 1440, 900);
+    console.log("PASS: true 390x844 and 1440x900 PNG dimensions, bottom-edge markers preserved");
     await main.loadFile(path.join(__dirname, "../dist/index.html"));
     await until("real renderer screenshot result", () =>
       evaluate(
