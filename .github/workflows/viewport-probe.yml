@@ -1,0 +1,22 @@
+name: ViewCheck Windows viewport probe
+on:
+  push:
+    branches: ["ci/viewcheck-viewport-probe*"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+      - run: npm ci --no-audit --no-fund
+      - shell: pwsh
+        run: |
+          ./node_modules/.bin/electron.cmd ci/probe.cjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
