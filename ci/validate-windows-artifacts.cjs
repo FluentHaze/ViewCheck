@@ -17,7 +17,7 @@ const offset=pe.readUInt32LE(0x3c);assert.equal(pe.toString('ascii',offset,offse
 const bundle=path.join(dir,'win-unpacked','resources','app.asar');
 for(const d of ['electron','dist']) for(const item of fs.readdirSync(d,{recursive:true})){
  const file=path.join(d,item);if(!fs.statSync(file).isFile()||file===path.join('electron','smoke.cjs'))continue;
- assert(asar.extractFile(bundle,file.replaceAll('\\','/')).equals(fs.readFileSync(file)),file);
+ assert(asar.extractFile(bundle,file).equals(fs.readFileSync(file)),file);
 }
 assert.equal(JSON.parse(asar.extractFile(bundle,'package.json')).version,version);
 assert(fs.readFileSync(path.join(dir,'win-unpacked','resources','app-update.yml'),'utf8').includes('repo: ViewCheck'));

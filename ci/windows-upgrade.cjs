@@ -51,7 +51,7 @@ async function main(){
   const asar=require(path.join(process.cwd(),'node_modules','@electron','asar'));
   const bundle=path.join(path.dirname(exe),'resources','app.asar');
   await until(()=>JSON.parse(asar.extractFile(bundle,'package.json')).version==='0.1.1','installed candidate version');
-  await until(()=>{const list=currentWindows();return (Array.isArray(list)?list:[list]).some(x=>x.Path?.toLowerCase()===exe.toLowerCase()&&x.MainWindowTitle==='ViewCheck')},'actual installer-triggered restart',120000);
+  await until(()=>{const list=currentWindows();return (Array.isArray(list)?list:[list]).some(x=>x.Path&&path.normalize(x.Path).toLowerCase()===path.normalize(exe).toLowerCase()&&x.MainWindowTitle==='ViewCheck')},'actual installer-triggered restart',120000);
   console.log('PASS: actual NSIS update replaces app and restarts ViewCheck');
   killApp();await sleep(1500);
   next=await connect(exe,profile,{});
