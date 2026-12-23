@@ -1,0 +1,62 @@
+{
+  "name": "viewcheck",
+  "version": "0.1.0",
+  "description": "Local visual QA for AI-assisted frontend development",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.cjs",
+  "author": "FluentHaze",
+  "license": "MIT",
+  "scripts": {
+    "dev": "npm run build && electron .",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.cjs",
+    "test:desktop": "npm run build && electron . --smoke-test",
+    "package:mac": "npm run build && electron-builder --mac dmg zip --arm64 --publish never",
+    "package:win": "npm run build && electron-builder --win nsis zip --x64 --publish never"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "electron": "45.2.3",
+    "electron-builder": "26.18.0",
+    "typescript": "5.9.3",
+    "vite": "7.3.7"
+  },
+  "build": {
+    "appId": "io.github.fluenthaze.viewcheck",
+    "productName": "ViewCheck",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json",
+      "!electron/smoke.cjs"
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "identity": "-",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "icon": "assets/icon.icns"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "zip"
+      ],
+      "icon": "assets/icon.png"
+    },
+    "artifactName": "ViewCheck-${version}-${os}-${arch}.${ext}"
+  }
+}
