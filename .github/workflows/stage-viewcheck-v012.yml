@@ -1,0 +1,104 @@
+name: Stage verified ViewCheck v0.1.2 release
+on:
+  push:
+    branches: ["ci/stage-viewcheck-v012*"]
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: viewcheck-v012-release-stage
+  cancel-in-progress: false
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      APP_SHA: "459785d734b2ea53879ae44de064f8350ecd2fbb"
+      MAC_WORKFLOW_SHA: "459785d734b2ea53879ae44de064f8350ecd2fbb"
+      MAC_RUN: "51325819878"
+      MAC_ARTIFACT: "17661016093"
+      MAC_DIGEST: "sha256:a6ad0fb3e5e9a605c6bbdfef6f4f7e328aa721105e6cce019a8e31c06eb6f416"
+      WIN_RUN: "51325819830"
+      WIN_ARTIFACT: "17659548003"
+      WIN_DIGEST: "sha256:bee4d71cc7fe2a70c7ad5937a7206bb56178511a27c13871da41a2c36bebb945"
+    steps:
+      - name: Confirm both successful native validations and artifact provenance
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const repo=context.repo;
+            for(const [platform,workflow,artifactName,steps] of [
+              ["MAC","ViewCheck macOS release validation","viewcheck-v0.1.2-mac-arm64-validation-only",["Assert source and package version","Real Electron guide, workspace and update transport","Verify exact installer assets and updater metadata","Launch packaged app in isolated profile","Native upgrade and rollback from published v0.1.1","Upload exact validated release candidate (not a Release)"]],
+              ["WIN","ViewCheck Windows native validation","viewcheck-v0.1.2-windows-x64-validation-only",["Verify immutable app source and build Windows packages","Verify native candidate installer and portable executable","Build disposable previous-version fixture (not published)","Upload only the exact validated v0.1.2 Windows assets"]]
+            ]){
+              const runId=Number(process.env[platform+"_RUN"]),artifactId=Number(process.env[platform+"_ARTIFACT"]);
+              const run=(await github.rest.actions.getWorkflowRun({...repo,run_id:runId})).data;
+              const workflowSha=platform==="MAC"?process.env.MAC_WORKFLOW_SHA:process.env.APP_SHA;
+              const alternateMac=platform==="MAC"&&workflowSha!==process.env.APP_SHA;
+              const matchingBranch=alternateMac?run.head_branch==="ci/mac-v012-alt":run.head_branch.startsWith("fix/viewport-v012");
+              if(run.head_sha!==workflowSha||run.conclusion!=="success"||run.status!=="completed"||run.name!==workflow||!matchingBranch)throw Error("Bad validation "+platform);
+              if(alternateMac){
+                const file=(await github.rest.repos.getContent({...repo,path:".github/workflows/validate-release.yml",ref:workflowSha})).data;
+                const yml=Buffer.from(file.content,"base64").toString("utf8");
+                if(!yml.includes("EXPECTED_SHA: "+process.env.APP_SHA)||!yml.includes("ref: "+process.env.APP_SHA)||!yml.includes("runs-on: macos-26")||!yml.includes('test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"'))throw Error("Alternate Mac workflow is not pinned to candidate");
+              }
+              const jobs=(await github.rest.actions.listJobsForWorkflowRun({...repo,run_id:runId})).data.jobs;
+              if(!jobs.some(j=>j.conclusion==="success"&&steps.every(name=>j.steps?.some(s=>s.name===name&&s.conclusion==="success"))))throw Error("Missing successful native step "+platform);
+              const a=(await github.rest.actions.getArtifact({...repo,artifact_id:artifactId})).data;
+              if(a.name!==artifactName||a.expired||a.digest!==process.env[platform+"_DIGEST"]||a.workflow_run.id!==runId||a.workflow_run.head_sha!==workflowSha)throw Error("Bad artifact provenance "+platform);
+              core.info("Verified "+platform+" artifact: "+a.id+" "+a.digest);
+            }
+      - uses: actions/download-artifact@v4
+        with:
+          name: viewcheck-v0.1.2-mac-arm64-validation-only
+          run-id: ${{ env.MAC_RUN }}
+          github-token: ${{ github.token }}
+          path: mac-assets
+      - uses: actions/download-artifact@v4
+        with:
+          name: viewcheck-v0.1.2-windows-x64-validation-only
+          run-id: ${{ env.WIN_RUN }}
+          github-token: ${{ github.token }}
+          path: win-assets
+      - name: Stage draft and verify every asset (no publication)
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
+            const repo=context.repo,tag="v0.1.2";
+            const hash=(bytes,algorithm="sha256",encoding="hex")=>crypto.createHash(algorithm).update(bytes).digest(encoding);
+            const mac=["ViewCheck-0.1.2-mac-arm64.dmg","ViewCheck-0.1.2-mac-arm64.zip","ViewCheck-0.1.2-mac-arm64.dmg.blockmap","ViewCheck-0.1.2-mac-arm64.zip.blockmap","latest-mac.yml","SHA256SUMS-v0.1.2.txt"];
+            const win=["ViewCheck-Setup-0.1.2-x64.exe","ViewCheck-Setup-0.1.2-x64.exe.blockmap","ViewCheck-0.1.2-win-x64.exe","latest.yml","SHA256SUMS-Windows-v0.1.2.txt"];
+            const assets=new Map();
+            for(const [base,names,manifest,packages] of [["mac-assets",mac,"latest-mac.yml",mac.slice(0,2)],["win-assets",win,"latest.yml",win.slice(0,1)]]){
+              const rows=fs.readFileSync(path.join(base,names.at(-1)),"utf8").trim().split(/\r?\n/);
+              if(rows.length!==names.length-1)throw Error("Wrong checksum count");
+              const sums=new Map(rows.map(row=>{const m=/^([0-9a-f]{64})  (.+)$/.exec(row);if(!m)throw Error("Invalid SHA row");return [m[2],m[1]]}));
+              for(const name of names){
+                const bytes=fs.readFileSync(path.join(base,name));
+                const digest=hash(bytes);
+                if(name!==names.at(-1)&&sums.get(name)!==digest)throw Error("SHA256 mismatch "+name);
+                assets.set(name,{path:path.join(base,name),sha:"sha256:"+digest,size:bytes.length});
+              }
+              const yml=fs.readFileSync(path.join(base,manifest),"utf8");
+              if(!yml.includes("version: 0.1.2"))throw Error("Manifest version mismatch");
+              for(const name of packages){const bytes=fs.readFileSync(path.join(base,name));if(!yml.includes(name)||!yml.includes(hash(bytes,"sha512","base64"))||!yml.includes(String(bytes.length)))throw Error("Manifest checksum/size mismatch "+name)}
+            }
+            const source=(await github.rest.repos.getCommit({...repo,ref:process.env.APP_SHA})).data;
+            if(source.sha!==process.env.APP_SHA)throw Error("Incorrect source");
+            const body=["## ViewCheck v0.1.2","- 修复 Windows 等屏幕尺寸限制导致视口截图不完整的问题；精确设置离屏渲染尺寸，严格验证 PNG 原始尺寸。","- 新增 Windows x64 Setup 安装版（应用内检查、下载和重启更新）与便携版（手动更新）。","- 保留 macOS Apple Silicon（DMG / ZIP），从 v0.1.1 支持应用内更新。","- 已在 GitHub Actions 原生 Windows x64 和 Mac ARM64 环境验证截图、安装和升级，Intel 未验证。","- Windows 二进制未进行代码签名，Mac 构建未经 Apple 公证，请从本官方发布页下载并核对对应校验值。","- 旧 v0.1.1 发布保持原样。"].join("\n");
+            const releases=(await github.rest.repos.listReleases({...repo,per_page:100})).data;
+            let release=releases.find(x=>x.tag_name===tag);
+            if(release&&!release.draft)throw Error("Refusing to overwrite public release");
+            if(!release)release=(await github.rest.repos.createRelease({...repo,tag_name:tag,target_commitish:process.env.APP_SHA,name:"ViewCheck v0.1.2",body,draft:true,prerelease:false})).data;
+            if(release.target_commitish!==process.env.APP_SHA)throw Error("Draft target mismatch");
+            for(const [name,item] of assets){
+              const existing=release.assets.find(a=>a.name===name);
+              if(existing){if(existing.size!==item.size||existing.digest!==item.sha)throw Error("Unexpected existing draft asset "+name);core.info("Exact existing "+name);continue}
+              const uploaded=(await github.rest.repos.uploadReleaseAsset({...repo,release_id:release.id,name,data:fs.readFileSync(item.path),headers:{"content-type":"application/octet-stream","content-length":item.size}})).data;
+              if(uploaded.name!==name||uploaded.size!==item.size||uploaded.digest!==item.sha)throw Error("Asset integrity mismatch "+name);
+              core.info("Verified draft asset "+name+" "+item.sha+" "+item.size);
+            }
+            const result=(await github.rest.repos.getRelease({...repo,release_id:release.id})).data;
+            if(!result.draft||result.assets.length!==assets.size||!result.assets.every(a=>a.digest===assets.get(a.name)?.sha&&a.size===assets.get(a.name)?.size))throw Error("Draft validation failed");
+            core.notice("Exact validated draft "+release.id+" at "+process.env.APP_SHA);
