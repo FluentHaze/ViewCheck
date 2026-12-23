@@ -120,7 +120,9 @@ async function capture(run, view, controller) {
       sandbox: true,
       webSecurity: true,
       backgroundThrottling: false,
-      offscreen: true,
+      // Keep the native window hidden; Chromium emulation owns the viewport.
+      // OSR uses a monitor-constrained compositor on some Windows systems.
+      offscreen: false,
       webviewTag: false,
       enableWebSQL: false,
     },
@@ -150,12 +152,16 @@ async function capture(run, view, controller) {
     }
   });
   let timeout;
+  let phase = "初始化页面";
   try {
     const result = await Promise.race([
       (async () => {
         // The native window can be clamped to the monitor work area (notably on
         // Windows). Emulate the requested CSS viewport independently of it.
         // This fixed, main-process-only CDP session is never exposed to the page.
+        await win.loadURL("about:blank");
+        if (controller.cancelled || win.isDestroyed()) throw Error("已取消");
+        phase = "配置渲染视口";
         wc.debugger.attach("1.3");
         await wc.debugger.sendCommand("Emulation.setDeviceMetricsOverride", {
           width: view.width,
@@ -163,10 +169,12 @@ async function capture(run, view, controller) {
           deviceScaleFactor: 1,
           mobile: false,
         });
+        phase = "加载目标页面";
         await win.loadURL(run.url);
         if (controller.cancelled) throw Error("已取消");
         await delay(700);
         if (win.isDestroyed()) throw Error("窗口已关闭");
+        phase = "检查页面布局";
         const data = await wc.executeJavaScriptInIsolatedWorld(999, [
           { code: inspectScript },
         ]);
@@ -174,6 +182,7 @@ async function capture(run, view, controller) {
           throw Error(
             "渲染视口与指定尺寸不一致：" + data.width + "x" + data.height,
           );
+        phase = "获取原始截图";
         const screenshot = await wc.debugger.sendCommand("Page.captureScreenshot", {
           format: "png",
           fromSurface: true,
@@ -210,7 +219,7 @@ async function capture(run, view, controller) {
       })(),
       new Promise((_, reject) => {
         timeout = setTimeout(
-          () => reject(Error("页面加载或截图超时（20 秒）")),
+          () => reject(Error(phase + "超时（20 秒）")),
           20000,
         );
       }),
