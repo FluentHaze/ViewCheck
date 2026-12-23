@@ -124,6 +124,10 @@ async function main() {
     console.log(
       "PASS: packaged native renderer and preload inspected disposable local page, image data/overflow verified, isolated profile",
     );
+    // Give the actual browser process (including a portable launcher child) a
+    // chance to exit normally before process-tree cleanup on the Windows runner.
+    ws?.send(JSON.stringify({id:++seq,method:"Browser.close",params:{}}));
+    await wait(500);
   } finally {
     ws?.close();
     child.kill("SIGTERM");
@@ -136,7 +140,7 @@ async function main() {
         setTimeout(r, 5000).unref();
       }
     });
-    await fs.rm(profile, { recursive: true, force: true });
+    await fs.rm(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
 }
 main().catch((e) => {

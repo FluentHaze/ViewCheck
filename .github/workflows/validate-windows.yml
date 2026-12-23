@@ -55,7 +55,7 @@ jobs:
           Get-Process ViewCheck -ErrorAction SilentlyContinue | Stop-Process -Force
           $smoke = (Get-Content tests/packaged-smoke.cjs -Raw).Replace('i < 100','i < 450')
           $smoke = $smoke.Replace('const before = await evaluate("window.viewcheck.state()");', 'const before = await evaluate("window.viewcheck.state()"); const upd=await evaluate("window.viewcheck.updateState()"); assert.equal(upd.currentVersion,"0.1.2"); assert.equal(upd.status,executable.endsWith("-win-x64.exe")?"manual":"idle");')
-          $smoke = $smoke.Replace('child.kill("SIGTERM");', 'try { require("node:child_process").execFileSync("taskkill.exe",["/PID",String(child.pid),"/T","/F"],{stdio:"ignore"}); } catch {} child.kill("SIGTERM");')
+          $smoke = $smoke.Replace('child.kill("SIGTERM");', 'try { require("node:child_process").execFileSync("taskkill.exe",["/PID",String(child.pid),"/T","/F"],{stdio:"ignore"}); } catch {} if(executable.endsWith("-win-x64.exe")) { try { require("node:child_process").execFileSync("taskkill.exe",["/IM","ViewCheck.exe","/T","/F"],{stdio:"ignore"}); } catch {} } child.kill("SIGTERM");')
           Set-Content ./windows-packaged-smoke.cjs -Value $smoke
           node ./windows-packaged-smoke.cjs "$dest/ViewCheck.exe"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
