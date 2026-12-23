@@ -1,0 +1,61 @@
+name: Verify ViewCheck macOS release candidate
+on:
+  push:
+    branches: [ci/viewcheck-v0.1.0]
+    paths: ['.github/workflows/validate-release-v010.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 6c26d5312732402acd83f27f670645ad8a447c19
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Test exact release source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 6c26d5312732402acd83f27f670645ad8a447c19
+          test "$(uname -m)" = arm64
+          npm ci
+          npm test
+          npm run build
+          npm run test:desktop
+      - name: Build and verify installable package
+        run: |
+          set -euo pipefail
+          npm run package:mac
+          dmg=release/ViewCheck-0.1.0-mac-arm64.dmg
+          zip=release/ViewCheck-0.1.0-mac-arm64.zip
+          hdiutil verify "$dmg"
+          unzip -tq "$zip"
+          work="$(mktemp -d)"
+          mkdir "$work/mount" "$work/zip"
+          trap 'hdiutil detach "$work/mount" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+          hdiutil attach -readonly -nobrowse -mountpoint "$work/mount" "$dmg"
+          /usr/bin/ditto "$work/mount/ViewCheck.app" "$work/ViewCheck.app"
+          hdiutil detach "$work/mount"
+          ditto -x -k "$zip" "$work/zip"
+          for app in "$work/ViewCheck.app" "$work/zip/ViewCheck.app"; do
+            codesign --verify --deep --strict "$app"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = 0.1.0
+          done
+          cmp "$work/ViewCheck.app/Contents/Resources/app.asar" "$work/zip/ViewCheck.app/Contents/Resources/app.asar"
+          cmp "$work/ViewCheck.app/Contents/Resources/app.asar" release/mac-arm64/ViewCheck.app/Contents/Resources/app.asar
+          node tests/packaged-smoke.cjs "$work/ViewCheck.app/Contents/MacOS/ViewCheck"
+          mkdir verified
+          cp "$dmg" "$zip" verified/
+          (cd verified; shasum -a 256 *.dmg *.zip > SHA256SUMS-v0.1.0.txt)
+          echo 6c26d5312732402acd83f27f670645ad8a447c19 > verified/VERIFIED-SOURCE.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: viewcheck-v0.1.0-mac-arm64-verified
+          path: verified/*
+          if-no-files-found: error
+          retention-days: 7
