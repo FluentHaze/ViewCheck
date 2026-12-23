@@ -1,0 +1,79 @@
+name: Stage verified ViewCheck v0.1.1
+on:
+  push:
+    branches: [release/viewcheck-v0.1.1-publish]
+    paths: ['.github/workflows/stage-verified-v011.yml']
+permissions: {}
+concurrency:
+  group: viewcheck-v011-release
+  cancel-in-progress: false
+jobs:
+  stage:
+    if: github.repository == 'FluentHaze/ViewCheck' && github.ref == 'refs/heads/release/viewcheck-v0.1.1-publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Verify validated CI archive and stage immutable draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source=e287c3de852c39a57c350eac7ecaacbb797dc6ce
+          run=51300788745
+          job=158475036064
+          artifact=17648789805
+          sha=299fd9080b098f259c91801a73c6f6e608bdb75dbc0073841399e06f77e8ea2d
+          name=viewcheck-v0.1.1-mac-arm64-validation-only
+          tag=v0.1.1
+          api="repos/$GITHUB_REPOSITORY"
+          [[ "$(gh api "$api/git/ref/heads/ci/viewcheck-v0.1.1" --jq .object.sha)" == "$source" ]]
+          gh api "$api/compare/$source...main" | jq -e '.status == "identical" or .status == "ahead"'
+          gh api "$api/actions/runs/$run" | jq -e --arg source "$source" '.conclusion == "success" and .head_sha == $source and .head_branch == "ci/viewcheck-v0.1.1"'
+          gh api "$api/actions/jobs/$job" | jq -e --argjson run "$run" '.conclusion == "success" and .run_id == $run and .name == "mac-arm64"'
+          gh api "$api/actions/runs/$run/artifacts" | jq -e --argjson id "$artifact" --arg name "$name" --arg digest "sha256:$sha" --arg source "$source" '.artifacts[] | select(.id == $id and .name == $name and .digest == $digest and .expired == false and .workflow_run.head_sha == $source)' >/dev/null
+          gh api "$api/actions/artifacts/$artifact/zip" > validated.zip
+          printf '%s  validated.zip\n' "$sha" | sha256sum -c
+          python3 - <<'PY'
+          import pathlib, zipfile, hashlib, json, base64, subprocess, shutil
+          out = pathlib.Path('publish-assets')
+          out.mkdir()
+          binaries = {'ViewCheck-0.1.1-mac-arm64.dmg','ViewCheck-0.1.1-mac-arm64.zip'}
+          manifest = 'latest-mac.yml'
+          checksum = 'SHA256SUMS-v0.1.1.txt'
+          expected = binaries | {x+'.blockmap' for x in binaries} | {manifest}
+          def digest(path, algorithm, b64=False):
+              with path.open('rb') as f: h = hashlib.file_digest(f,algorithm)
+              return base64.b64encode(h.digest()).decode('ascii') if b64 else h.hexdigest()
+          with zipfile.ZipFile('validated.zip') as z:
+              entries = [e.filename for e in z.infolist() if not e.is_dir()]
+              assert len(entries)==6 and set(entries)==expected|{checksum}, entries
+              lines=z.read(checksum).decode().splitlines()
+              hashes=dict(line.split('  ',1)[::-1] for line in lines)
+              assert len(lines)==5 and set(hashes)==expected
+              for name in entries:
+                  with z.open(name) as src, (out/name).open('xb') as dst: shutil.copyfileobj(src,dst)
+                  assert (out/name).stat().st_size>0
+                  if name != checksum: assert digest(out/name,'sha256') == hashes[name],name
+          doc=json.loads(subprocess.check_output(['ruby','-ryaml','-rjson','-rdate','-e','puts JSON.generate(YAML.safe_load_file(ARGV.fetch(0), :permitted_classes => [Time, Date]))',str(out/manifest)],text=True))
+          assert doc['version']=='0.1.1'
+          assert len(doc['files'])==2 and {f['url'] for f in doc['files']}==binaries
+          for f in doc['files']:
+              assert (out/f['url']).stat().st_size==f['size']
+              assert digest(out/f['url'],'sha512',True)==f['sha512']
+          assert doc['path']=='ViewCheck-0.1.1-mac-arm64.zip' and digest(out/doc['path'],'sha512',True)==doc['sha512']
+          result={p.name:{'size':p.stat().st_size,'digest':'sha256:'+digest(p,'sha256')} for p in out.iterdir()}
+          pathlib.Path('expected-assets.json').write_text(json.dumps(result,indent=2)+'\n')
+          PY
+          for endpoint in "releases/tags/$tag" "git/ref/tags/$tag"; do
+            if gh api "$api/$endpoint" >/dev/null 2>absent.err; then echo "Existing $endpoint; refusing to modify"; exit 1; elif ! grep -q 'HTTP 404' absent.err; then cat absent.err; exit 1; fi
+          done
+          gh api "$api/releases" -f tag_name="$tag" -f target_commitish="$source" -f name="ViewCheck $tag" -f body=$'## 首个公开版本 / First public release\n\n- 多尺寸网页验收、布局/加载诊断、基准对比和 Codex-ready Markdown + PNG 报告。\n- 品牌化 DMG 安装引导、首次启动四步指南、应用内检查更新、校验下载及显式重启安装。\n- 已在 Apple Silicon Mac 实测应用升级至隔离测试候选、项目和引导保留、失败回滚。\n\n本次仅发布 macOS Apple Silicon（ARM64）DMG / ZIP；安装包未经过 Apple 公证。Intel / Windows 尚未完成实机验证。此前本地 v0.1.0 需手动替换。\n\nIncludes SHA-256 checksums and updater manifest. This release is ad-hoc signed, not Apple-notarized.' -F draft=true -F prerelease=false > draft.json
+          id="$(jq -er '.id' draft.json)"
+          gh release upload "$tag" publish-assets/* --repo "$GITHUB_REPOSITORY"
+          gh api "$api/releases/$id" > staged.json
+          jq -e --slurpfile expected expected-assets.json --arg tag "$tag" --arg source "$source" '.draft and (.prerelease|not) and .tag_name==$tag and .target_commitish==$source and (.assets|all(.state=="uploaded")) and ([.assets[]|{key:.name,value:{size:.size,digest:.digest}}]|from_entries)==$expected[0]' staged.json
+          echo "Draft $id staged; not public."
+          jq -r '.assets[]|[.name,.size,.digest]|@tsv' staged.json
