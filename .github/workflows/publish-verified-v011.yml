@@ -1,0 +1,55 @@
+name: Publish verified ViewCheck v0.1.1
+on:
+  push:
+    branches: [release/viewcheck-v0.1.1-publish]
+    paths: ['.github/workflows/publish-verified-v011.yml']
+permissions: {}
+concurrency:
+  group: viewcheck-v011-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'FluentHaze/ViewCheck' && github.ref == 'refs/heads/release/viewcheck-v0.1.1-publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Independently verify staged draft and publish exact assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY"
+          source=e287c3de852c39a57c350eac7ecaacbb797dc6ce
+          stage=d9a3b7748659be5c3279701c5b1e4438e602fbcd
+          id=494346965
+          tag=v0.1.1
+          gh api "$api/actions/runs/51300788745" | jq -e --arg source "$source" '.head_sha == $source and .conclusion == "success"'
+          gh api "$api/actions/runs/51302164429" | jq -e --arg stage "$stage" '.head_sha == $stage and .conclusion == "success"'
+          gh api "$api/actions/jobs/158479704957" | jq -e '.run_id == 51302164429 and .conclusion == "success"'
+          [[ "$(gh api "$api/git/ref/heads/ci/viewcheck-v0.1.1" --jq .object.sha)" == "$source" ]]
+          gh api "$api/compare/$source...main" | jq -e '.status == "identical" or .status == "ahead"'
+          cat > expected.json <<'JSON'
+          {
+            "latest-mac.yml":{"size":515,"digest":"sha256:8171b6f0ec1339d513b49f32e48ed79c6087c812529ab209d189ce7870df0e13"},
+            "SHA256SUMS-v0.1.1.txt":{"size":483,"digest":"sha256:0826d7c821f0ff5ac5357ffe7fa9a458414f81cc28536c0c6d25c19a697cb057"},
+            "ViewCheck-0.1.1-mac-arm64.dmg":{"size":124395386,"digest":"sha256:49454ba26c6f22a676c7bb387afb816b4f756275d25093edac6b2ad32748a364"},
+            "ViewCheck-0.1.1-mac-arm64.dmg.blockmap":{"size":132053,"digest":"sha256:251244e8a9d4b5acf054aab6ece81e50c61a2285a1c628eb3bf023f78de7e7cc"},
+            "ViewCheck-0.1.1-mac-arm64.zip":{"size":119372496,"digest":"sha256:9d2e2b053e1eea05c50bf0e2854d99e831a3e59357d084ff7d7c9152bf5bfa49"},
+            "ViewCheck-0.1.1-mac-arm64.zip.blockmap":{"size":126170,"digest":"sha256:f7e5a5089d45268202b6affc258c77848080ed73222b8214866d9f443dfc39bf"}
+          }
+          JSON
+          verify_assets() { jq -e --slurpfile expected expected.json '(.assets|all(.state=="uploaded")) and ([.assets[]|{key:.name,value:{size:.size,digest:.digest}}]|from_entries)==$expected[0]' "$1" >/dev/null; }
+          gh api "$api/releases/$id" > draft.json
+          jq -e --arg tag "$tag" --arg source "$source" --argjson id "$id" '.id==$id and .draft==true and .prerelease==false and .tag_name==$tag and .target_commitish==$source' draft.json
+          verify_assets draft.json
+          if gh api "$api/git/ref/tags/$tag" >/dev/null 2>tag.err; then echo 'Tag already exists; refusing to alter it'; exit 1; elif ! grep -q 'HTTP 404' tag.err; then cat tag.err; exit 1; fi
+          gh api --method PATCH "$api/releases/$id" -F draft=false -F prerelease=false -f make_latest=true > published.json
+          jq -e --arg tag "$tag" --arg source "$source" '.draft==false and .prerelease==false and .tag_name==$tag and .target_commitish==$source' published.json
+          verify_assets published.json
+          [[ "$(gh api "$api/releases/latest" --jq .tag_name)" == "$tag" ]]
+          [[ "$(gh api "$api/git/ref/tags/$tag" --jq .object.sha)" == "$source" ]]
+          echo "Published exact validated release $tag at $source"
+          jq -r '.html_url, (.assets[]|.browser_download_url)' published.json
