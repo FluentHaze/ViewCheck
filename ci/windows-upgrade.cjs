@@ -11,7 +11,7 @@ async function connect(exe,profile,env){
  const ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((r,j)=>{ws.addEventListener('open',r,{once:true});ws.addEventListener('error',j,{once:true})});
  let seq=0;const pending=new Map();ws.addEventListener('message',e=>{const d=JSON.parse(e.data);const p=pending.get(d.id);if(p){pending.delete(d.id);if(d.error||d.result?.exceptionDetails)p.reject(Error(JSON.stringify(d.error||d.result.exceptionDetails)));else p.resolve(d.result?.result?.value)}});
  const evaluate=expression=>new Promise((resolve,reject)=>{const id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method:'Runtime.evaluate',params:{expression,awaitPromise:true,returnByValue:true}}));setTimeout(()=>{if(pending.delete(id))reject(Error('CDP timeout '+expression))},120000).unref()});
- await until(()=>evaluate("!!window.viewcheck&&document.body.innerText.includes('ViewCheck')"),'renderer ready');
+ await until(()=>evaluate("!!window.viewcheck&&!!document.body&&document.body.innerText.includes('ViewCheck')"),'renderer ready');
  return {child,ws,evaluate};
 }
 function currentWindows(){try{return JSON.parse(execFileSync('powershell.exe',['-NoProfile','-Command',"@(Get-Process -Name ViewCheck -ErrorAction SilentlyContinue | Select-Object Id,MainWindowTitle,Path | ConvertTo-Json -Compress)"],{encoding:'utf8'}).trim()||'[]')}catch{return []}}
@@ -48,9 +48,15 @@ async function main(){
   baseline.evaluate("window.viewcheck.updateAction('install')").catch(()=>{});
   await until(()=>baseline.child.exitCode!==null,'old app quit for update');
   baseline.ws.close();
-  const asar=require(path.join(process.cwd(),'node_modules','@electron','asar'));
+  // Do not repeatedly read a changing ASAR using @electron/asar: its cached
+  // archive header may describe the old file, so offsets can point into new bytes.
+  // Compare against the already validated candidate archive byte for byte instead.
+  const crypto=require('node:crypto');
   const bundle=path.join(path.dirname(exe),'resources','app.asar');
-  await until(()=>JSON.parse(asar.extractFile(bundle,'package.json')).version==='0.1.2','installed candidate version');
+  const candidate=path.join(releaseDir,'win-unpacked','resources','app.asar');
+  const digest=async file=>crypto.createHash('sha256').update(await fs.readFile(file)).digest('hex');
+  const expected=await digest(candidate);
+  await until(async()=>{const actual=await digest(bundle);if(actual!==expected)throw Error('installed ASAR SHA256 '+actual+' expected '+expected);return true},'installed exact candidate SHA256',150000);
   await until(()=>{const list=currentWindows();return (Array.isArray(list)?list:[list]).some(x=>x.Path&&path.normalize(x.Path).toLowerCase()===path.normalize(exe).toLowerCase()&&x.MainWindowTitle==='ViewCheck')},'actual installer-triggered restart',120000);
   console.log('PASS: actual NSIS update replaces app and restarts ViewCheck');
   killApp();await sleep(1500);
