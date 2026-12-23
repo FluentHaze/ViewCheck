@@ -1,0 +1,50 @@
+name: Publish verified ViewCheck v0.1.2 draft
+on:
+  push:
+    branches: ["ci/publish-viewcheck-v012*"]
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: viewcheck-v012-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      APP_SHA: "459785d734b2ea53879ae44de064f8350ecd2fbb"
+      STAGE_SHA: "2d4ee05383b4e4aa79e7d01970c6f45801dc149a"
+      STAGE_RUN: "51330588915"
+      RELEASE_ID: "494539067"
+      ASSET_METADATA: '[{"name":"ViewCheck-0.1.2-mac-arm64.dmg","digest":"sha256:fcece4ada583d321ca4615e81ecb8ca0bc81ebf9acc6cc910af059ea42799a80","size":124402337},{"name":"ViewCheck-0.1.2-mac-arm64.zip","digest":"sha256:b5b8e95eb23af4c9e2e3bf3787bd8651d0e9467e08c268f44c4fadb15ebe3f08","size":119372931},{"name":"ViewCheck-0.1.2-mac-arm64.dmg.blockmap","digest":"sha256:5fb7af3f54be2e446ba2b082b8e163f9af677aae69ec3d4d8d61f82439d8438b","size":131977},{"name":"ViewCheck-0.1.2-mac-arm64.zip.blockmap","digest":"sha256:fe705072caef2bd1b51cd6aa8f2240fd4e6e35e99a35bb8b6b99371cdf755d36","size":126060},{"name":"latest-mac.yml","digest":"sha256:1506f668c9ceef897e28037e595356469ec6ea8686265800397286c81071401c","size":515},{"name":"SHA256SUMS-v0.1.2.txt","digest":"sha256:547aed84008b345793c64f485338f93ba1bcc98d0e3192eca00ffe77ea0dfff1","size":483},{"name":"ViewCheck-Setup-0.1.2-x64.exe","digest":"sha256:7f36b03fb4d3a0a72762415e570c01c0f9a001df45ce37b2263c172c8a196e88","size":122345567},{"name":"ViewCheck-Setup-0.1.2-x64.exe.blockmap","digest":"sha256:879aecd1e6a96a8c13a99f1f892c2a00d304d7ada27f165ba858628c58361772","size":127952},{"name":"ViewCheck-0.1.2-win-x64.exe","digest":"sha256:01222b6cab7fe3c19c49640bef0b6364a5ad70a871fc07c5250e79af6348a4bb","size":111063593},{"name":"latest.yml","digest":"sha256:d992805870f9e2e3026a50ac9e9e0fd8819e714e74e85bd45313ec7d2da26e55","size":355},{"name":"SHA256SUMS-Windows-v0.1.2.txt","digest":"sha256:d2c16b02a1d3c7602c1a0900873fc63d7a8697030e77f4b028214192628db9ef","size":372}]'
+    steps:
+      - name: Verify exact staged artifacts and publish stable Latest
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const repo=context.repo,src=process.env.APP_SHA,tag="v0.1.2";
+            const run=(await github.rest.actions.getWorkflowRun({...repo,run_id:Number(process.env.STAGE_RUN)})).data;
+            if(run.head_sha!==process.env.STAGE_SHA||run.conclusion!=="success"||run.name!=="Stage verified ViewCheck v0.1.2 release"||run.head_branch!=="ci/stage-viewcheck-v012")throw Error("Stage run mismatch");
+            const expected=JSON.parse(process.env.ASSET_METADATA);
+            const release=(await github.rest.repos.getRelease({...repo,release_id:Number(process.env.RELEASE_ID)})).data;
+            if(!release.draft||release.prerelease||release.tag_name!==tag||release.target_commitish!==src)throw Error("Not the validated draft");
+            if(expected.length!==11||release.assets.length!==11)throw Error("Wrong asset count");
+            for(const row of expected){
+              const a=release.assets.find(x=>x.name===row.name);
+              if(!a||a.digest!==row.digest||a.size!==row.size||a.state!=="uploaded")throw Error("Unexpected asset "+row.name);
+              core.info("Confirmed before publish "+a.id+" "+a.name+" "+a.digest+" "+a.size);
+            }
+            const prior=(await github.rest.repos.getReleaseByTag({...repo,tag:"v0.1.1"})).data;
+            if(prior.draft||prior.prerelease||prior.assets.length!==6)throw Error("Prior release missing or changed");
+            try{const ref=(await github.rest.git.getRef({...repo,ref:"tags/"+tag})).data.object;if(ref.type!=="commit"||ref.sha!==src)throw Error("Existing tag points elsewhere");}catch(e){if(e.status!==404)throw e;}
+            const published=(await github.rest.repos.updateRelease({...repo,release_id:release.id,draft:false,prerelease:false,make_latest:"true"})).data;
+            if(published.draft||published.prerelease||published.tag_name!==tag||published.id!==release.id)throw Error("Publish did not complete");
+            const tagRef=(await github.rest.git.getRef({...repo,ref:"tags/"+tag})).data.object;
+            const target=tagRef.type==="tag"?(await github.rest.git.getTag({...repo,tag_sha:tagRef.sha})).data.object:tagRef;
+            if(target.type!=="commit"||target.sha!==src)throw Error("Published tag source mismatch");
+            const latest=(await github.rest.repos.getLatestRelease(repo)).data;
+            if(latest.id!==release.id||latest.assets.length!==11||!latest.assets.every(a=>expected.some(x=>x.name===a.name&&x.digest===a.digest&&x.size===a.size)))throw Error("Latest release asset mismatch");
+            const old=(await github.rest.repos.getReleaseByTag({...repo,tag:"v0.1.1"})).data;
+            if(old.id!==prior.id||old.assets.length!==prior.assets.length||!prior.assets.every(a=>old.assets.some(b=>b.id===a.id&&b.size===a.size&&b.digest===a.digest)))throw Error("Prior release changed");
+            core.notice("Public Latest "+latest.html_url+" at "+src+" with 11 verified assets. Previous release intact.");
