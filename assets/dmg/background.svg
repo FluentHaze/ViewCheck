@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="640" viewBox="0 0 800 640">
+  <rect width="800" height="640" fill="#f7f9fd"/>
+  <g font-family="-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif" fill="#23354e">
+    <g transform="translate(304 26)">
+      <rect width="34" height="34" rx="9" fill="#263fba"/>
+      <path d="M9 10h5M9 10v5M25 10h-5M25 10v5M9 24h5M9 24v-5M25 24h-5M25 24v-5" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>
+      <path d="m11 16 5 5 8-8" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <text x="348" y="50" font-size="26" font-weight="700">ViewCheck</text>
+    <text x="400" y="86" text-anchor="middle" font-size="15" fill="#5f7595">把应用拖入右侧 Applications 文件夹</text>
+    <rect x="118" y="108" width="204" height="130" rx="16" fill="#edf2fa" stroke="#dce5f5"/>
+    <rect x="478" y="108" width="204" height="130" rx="16" fill="#edf2fa" stroke="#dce5f5"/>
+    <!-- Finder supplies the actual app and Applications icons and labels. -->
+    <path d="M353 166h94m-19-19 19 19-19 19" fill="none" stroke="#698cc4" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M40 263h720" stroke="#dfe6ef"/>
+    <text x="40" y="302" font-size="19" font-weight="700">首次打开指引</text>
+    <text x="760" y="302" font-size="12" text-anchor="end" fill="#6f8199">仅首次安装需要</text>
+    <g fill="#fff" stroke="#e1e7f0">
+      <rect x="40" y="321" width="226" height="118" rx="11"/>
+      <rect x="287" y="321" width="226" height="118" rx="11"/>
+      <rect x="534" y="321" width="226" height="118" rx="11"/>
+    </g>
+    <g fill="#e8effc">
+      <circle cx="65" cy="350" r="16"/><circle cx="312" cy="350" r="16"/><circle cx="559" cy="350" r="16"/>
+    </g>
+    <g text-anchor="middle" font-size="12" font-weight="700" fill="#365fa6">
+      <text x="65" y="354">01</text><text x="312" y="354">02</text><text x="559" y="354">03</text>
+    </g>
+    <g font-size="15" font-weight="700"><text x="91" y="356">移入应用程序</text><text x="338" y="356">尝试首次打开</text><text x="585" y="356">允许打开</text></g>
+    <g font-size="13" fill="#64768e">
+      <text x="56" y="389"><tspan x="56">拖入右侧文件夹，</tspan><tspan x="56" dy="21">在应用程序中启动。</tspan></text>
+      <text x="303" y="389"><tspan x="303">若 macOS 提示拦截，</tspan><tspan x="303" dy="21">先关闭提示并确认来源。</tspan></text>
+      <text x="550" y="389"><tspan x="550">进入「隐私与安全性」，</tspan><tspan x="550" dy="21">找到 ViewCheck 后允许。</tspan></text>
+    </g>
+    <text x="400" y="590" text-anchor="middle" font-size="13" fill="#5f7595">双击上方入口，打开系统设置。</text>
+    <text x="400" y="617" text-anchor="middle" font-size="12" fill="#8998ab">当前安装包为本地签名、未经过 Apple 公证，请确认下载来源可信。</text>
+  </g>
+</svg>

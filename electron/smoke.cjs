@@ -54,6 +54,37 @@ exports.smoke = async function ({
     await until("renderer loaded", () =>
       evaluate("!!window.viewcheck && !!document.querySelector('h1')"),
     );
+    await until("first-run guide", () =>
+      evaluate("!!document.querySelector('dialog[open] #guide-title')"),
+    );
+    // Walk through all four guide steps and ensure completion persists.
+    for (let i = 0; i < 3; i++)
+      await evaluate(
+        "Array.from(document.querySelectorAll('dialog button')).find(b=>b.textContent.includes('下一步')).click()",
+      );
+    await evaluate(
+      "Array.from(document.querySelectorAll('dialog button')).find(b=>b.textContent==='开始使用').click()",
+    );
+    await until(
+      "guide dismissal persisted",
+      () => store.state.guideDismissed === true,
+    );
+    await evaluate("document.querySelector('.footer-action').click()");
+    await until("guide reopened", () =>
+      evaluate("!!document.querySelector('dialog[open] #guide-title')"),
+    );
+    await evaluate(
+      "Array.from(document.querySelectorAll('dialog button')).find(b=>b.textContent==='跳过引导').click()",
+    );
+    await evaluate("document.querySelector('.version-action').click()");
+    await until("development update UI", () =>
+      evaluate(
+        "!!document.querySelector('dialog[open] #update-title') && document.querySelector('dialog').innerText.includes('手动下载')",
+      ),
+    );
+    await evaluate(
+      "document.querySelector('dialog button[aria-label=关闭更新]').click()",
+    );
     const payload = {
       name: "Smoke fixture",
       url: base,

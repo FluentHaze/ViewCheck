@@ -8,7 +8,10 @@ import type {
   Progress,
   Diff,
   Viewport,
+  UpdateState,
 } from "./types";
+import { Guide } from "./Guide";
+import { UpdatePanel } from "./UpdatePanel";
 import "./style.css";
 const presets: Viewport[] = [
   { label: "桌面", width: 1440, height: 900 },
@@ -71,6 +74,13 @@ function App() {
   const [customWidth, setCustomWidth] = useState("1280"),
     [customHeight, setCustomHeight] = useState("800");
   const [cfg, setCfg] = useState(true);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [updateOpen, setUpdateOpen] = useState(false);
+  const [update, setUpdate] = useState<UpdateState>({
+    currentVersion: "0.1.1",
+    status: "idle",
+    platform: "mac",
+  });
   const [imageLoading, setImageLoading] = useState(false);
   const selected = data.projects.find((p) => p.id === pid);
   const history = useMemo(
@@ -126,14 +136,27 @@ function App() {
       .then((value) => {
         if (!alive) return;
         setData(value);
+        if (!value.guideDismissed) setGuideOpen(true);
         const p = value.projects[0];
         if (p) loadProject(p, value);
       })
       .catch((e) => setError(errorText(e)));
     const off = window.viewcheck.onProgress((p) => setProgress(p));
+    const offUpdate = window.viewcheck.onUpdate((value) => {
+      if (alive) setUpdate(value);
+    });
+    window.viewcheck
+      .updateState()
+      .then((value) => {
+        if (alive) setUpdate(value);
+      })
+      .catch((e) => {
+        if (alive) setError(errorText(e));
+      });
     return () => {
       alive = false;
       off();
+      offUpdate();
     };
   }, []);
   useEffect(() => {
@@ -347,7 +370,25 @@ function App() {
             <span className="green-dot" /> 本地模式
           </div>
           <small>截图、报告和历史记录仅保存在本机</small>
-          <span className="version">ViewCheck · v0.1.0</span>
+          <button
+            className="footer-action"
+            disabled={busy}
+            onClick={() => setGuideOpen(true)}
+          >
+            <span>ⓘ 使用引导</span>
+            <span>›</span>
+          </button>
+          <button
+            className="footer-action version-action"
+            onClick={() => setUpdateOpen(true)}
+          >
+            <span>ViewCheck · v{update.currentVersion}</span>
+            {["available", "downloaded"].includes(update.status) ? (
+              <b className="update-badge">新版本</b>
+            ) : (
+              <span>↻ 检查更新</span>
+            )}
+          </button>
         </div>
       </aside>
       <main>
@@ -877,6 +918,23 @@ function App() {
           )}
         </section>
       </main>
+      {guideOpen && (
+        <Guide
+          close={() => {
+            setGuideOpen(false);
+            void window.viewcheck
+              .guideComplete()
+              .catch((e) => setError(errorText(e)));
+          }}
+        />
+      )}
+      {updateOpen && (
+        <UpdatePanel
+          state={update}
+          busy={busy}
+          close={() => setUpdateOpen(false)}
+        />
+      )}
     </div>
   );
 }

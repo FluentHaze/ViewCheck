@@ -33,7 +33,29 @@ export type Draft = {
   url: string;
   viewports: Viewport[];
 };
-export type State = { version: number; projects: Project[]; runs: Run[] };
+export type State = {
+  version: number;
+  projects: Project[];
+  runs: Run[];
+  guideDismissed?: boolean;
+};
+export type UpdateState = {
+  currentVersion: string;
+  status:
+    | "idle"
+    | "manual"
+    | "checking"
+    | "latest"
+    | "available"
+    | "downloading"
+    | "downloaded"
+    | "installing"
+    | "error";
+  platform: string;
+  version?: string;
+  percent?: number;
+  error?: string;
+};
 export type Progress = {
   runId: string;
   done: number;
@@ -51,6 +73,12 @@ declare global {
   interface Window {
     viewcheck: {
       state(): Promise<State>;
+      guideComplete(): Promise<boolean>;
+      updateState(): Promise<UpdateState>;
+      updateAction(
+        action: "check" | "download" | "install" | "manual",
+      ): Promise<UpdateState>;
+      onUpdate(cb: (s: UpdateState) => void): () => void;
       saveProject(p: Draft): Promise<string>;
       run(id: string): Promise<string>;
       cancel(): Promise<boolean>;

@@ -1,0 +1,119 @@
+# Validation only: never creates a tag, Release, or production deployment.
+name: ViewCheck macOS release validation
+on:
+  push:
+    branches:
+      - "ci/viewcheck-v*"
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Exact 40-character commit SHA to build and validate"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: viewcheck-validate-${{ inputs.sha || github.sha }}
+  cancel-in-progress: false
+jobs:
+  mac-arm64:
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      EXPECTED_SHA: ${{ inputs.sha || github.sha }}
+      VERSION: "0.1.1"
+    steps:
+      - name: Validate immutable input
+        shell: bash
+        run: |
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(uname -m)" = arm64
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          persist-credentials: false
+      - name: Assert source and package version
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          node -e 'const p=require("./package.json"),l=require("./package-lock.json");if(p.version!==process.env.VERSION||l.version!==p.version||l.packages[""].version!==p.version)process.exit(1)'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.1"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - name: Real Electron guide, workspace and update transport
+        run: |
+          ./node_modules/.bin/electron . --smoke-test
+          ./node_modules/.bin/electron scripts/test-update-fetch.cjs
+      - name: Package candidate without publishing
+        run: |
+          ./node_modules/.bin/electron-builder --mac dmg zip --arm64 --publish never
+      - name: Verify exact installer assets and updater metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="release/mac-arm64/ViewCheck.app"
+          dmg="release/ViewCheck-$VERSION-mac-arm64.dmg"
+          zip="release/ViewCheck-$VERSION-mac-arm64.zip"
+          codesign --verify --deep --strict "$app"
+          codesign -dv --verbose=2 "$app" 2>&1 | grep 'Signature=adhoc'
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$VERSION"
+          test "$(/usr/bin/lipo -archs "$app/Contents/MacOS/ViewCheck")" = arm64
+          hdiutil verify "$dmg"
+          temp="$(mktemp -d)"
+          mkdir "$temp/mount" "$temp/zip"
+          cleanup() { hdiutil detach "$temp/mount" >/dev/null 2>&1 || true; rm -rf "$temp"; }
+          trap cleanup EXIT
+          hdiutil attach -readonly -nobrowse -mountpoint "$temp/mount" "$dmg" >/dev/null
+          ditto -x -k "$zip" "$temp/zip"
+          test "$(readlink "$temp/mount/Applications")" = /Applications
+          test -f "$temp/mount/.DS_Store"
+          test -f "$temp/mount/.background.tiff"
+          test -f "$temp/mount/打开隐私与安全性.inetloc"
+          test "$(plutil -extract URL raw -o - "$temp/mount/打开隐私与安全性.inetloc")" = x-apple.systempreferences:com.apple.preference.security
+          for bundle in "$temp/mount/ViewCheck.app" "$temp/zip/ViewCheck.app"; do
+            codesign --verify --deep --strict "$bundle"
+            test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$bundle/Contents/Info.plist")" = "$VERSION"
+            cmp "$app/Contents/Resources/app.asar" "$bundle/Contents/Resources/app.asar"
+          done
+          node <<'JS'
+          const fs=require("node:fs"),crypto=require("node:crypto"),assert=require("node:assert/strict"),path=require("node:path"),yaml=require("js-yaml"),asar=require("@electron/asar");
+          const version=process.env.VERSION, root="release";
+          const manifest=yaml.load(fs.readFileSync(path.join(root,"latest-mac.yml"),"utf8"));
+          assert.equal(manifest.version,version);
+          assert.deepEqual(manifest.files.map(x=>x.url).sort(),["ViewCheck-"+version+"-mac-arm64.dmg","ViewCheck-"+version+"-mac-arm64.zip"]);
+          for(const f of manifest.files){const b=fs.readFileSync(path.join(root,f.url));assert.equal(f.size,b.length);assert.equal(f.sha512,crypto.createHash("sha512").update(b).digest("base64"));assert(fs.statSync(path.join(root,f.url+".blockmap")).size>0);}
+          const primary=manifest.files.find(x=>x.url===manifest.path);assert(primary);assert.equal(manifest.sha512,primary.sha512);
+          const bundle=path.join(root,"mac-arm64/ViewCheck.app/Contents/Resources/app.asar");
+          for(const dir of ["electron","dist"]) for(const item of fs.readdirSync(dir,{recursive:true})){
+            const file=path.join(dir,item);
+            if(!fs.statSync(file).isFile()||file==="electron/smoke.cjs")continue;
+            assert(asar.extractFile(bundle,file).equals(fs.readFileSync(file)),file);
+          }
+          assert.equal(JSON.parse(asar.extractFile(bundle,"package.json")).version,version);
+          assert.equal(fs.readFileSync(path.join(root,"mac-arm64/ViewCheck.app/Contents/Resources/app-update.yml"),"utf8").includes("repo: ViewCheck"),true);
+          console.log("PASS: both manifest assets SHA-512/size, blockmaps, source runtime bytes, immutable version");
+          JS
+          cd release
+          shasum -a 256 "ViewCheck-$VERSION-mac-arm64.dmg" "ViewCheck-$VERSION-mac-arm64.zip" "ViewCheck-$VERSION-mac-arm64.dmg.blockmap" "ViewCheck-$VERSION-mac-arm64.zip.blockmap" latest-mac.yml > "SHA256SUMS-v$VERSION.txt"
+          shasum -c "SHA256SUMS-v$VERSION.txt"
+      - name: Launch packaged app in isolated profile
+        run: node tests/packaged-smoke.cjs "$PWD/release/mac-arm64/ViewCheck.app/Contents/MacOS/ViewCheck"
+      - name: Upload exact validated release candidate (not a Release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: viewcheck-v0.1.1-mac-arm64-validation-only
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+          path: |
+            release/ViewCheck-0.1.1-mac-arm64.dmg
+            release/ViewCheck-0.1.1-mac-arm64.zip
+            release/ViewCheck-0.1.1-mac-arm64.dmg.blockmap
+            release/ViewCheck-0.1.1-mac-arm64.zip.blockmap
+            release/latest-mac.yml
+            release/SHA256SUMS-v0.1.1.txt

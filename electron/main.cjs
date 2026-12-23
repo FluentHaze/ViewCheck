@@ -21,12 +21,15 @@ const {
   url,
 } = require("./core.cjs");
 const { inspectScript } = require("./inspect.cjs");
+const { createUpdater, acknowledgeUpdate } = require("./updater.cjs");
 const uiPath = path.join(__dirname, "../dist/index.html");
 const smoke = process.argv.includes("--smoke-test");
 let main,
   store,
   active = null,
-  loadError = null;
+  loadError = null,
+  updater = null,
+  pendingWrites = 0;
 if (smoke) {
   const os = require("node:os");
   const temp = require("node:fs").mkdtempSync(
@@ -34,6 +37,15 @@ if (smoke) {
   );
   app.setPath("userData", temp);
 }
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+}
+app.on("second-instance", () => {
+  if (main && !main.isDestroyed()) {
+    if (main.isMinimized()) main.restore();
+    main.focus();
+  }
+});
 const delay = (ms) => new Promise((r) => setTimeout(r, ms));
 const cleanError = (e) => String(e?.message || e).slice(0, 1000);
 function progress(run) {
@@ -331,6 +343,16 @@ async function exportRun(runId, baseId, chosenPath) {
 }
 function register() {
   const handlers = {
+    "update-state": () => updater.state(),
+    "update-action": (action) => updater.action(action),
+    "guide-complete": async () => {
+      ensureAvailable();
+      if (!store.state.guideDismissed) {
+        store.state.guideDismissed = true;
+        await store.save();
+      }
+      return true;
+    },
     state: () => {
       ensureAvailable();
       return store.state;
@@ -393,6 +415,25 @@ function register() {
         event.senderFrame !== main.webContents.mainFrame
       )
         throw Error("拒绝外部调用");
+      if (
+        updater?.isInstalling() &&
+        [
+          "save-project",
+          "run",
+          "baseline",
+          "guide-complete",
+          "export",
+        ].includes(name)
+      )
+        throw Error("正在安装更新，请稍候。");
+      if (
+        ["save-project", "baseline", "guide-complete", "export"].includes(name)
+      ) {
+        pendingWrites++;
+        return Promise.resolve()
+          .then(() => fn(...args))
+          .finally(() => pendingWrites--);
+      }
       return fn(...args);
     });
 }
@@ -418,7 +459,28 @@ function createMain() {
   wc.on("will-redirect", (e) => e.preventDefault());
   wc.session.setPermissionRequestHandler((_wc, _p, cb) => cb(false));
   wc.session.setPermissionCheckHandler(() => false);
-  main.loadFile(uiPath).catch(console.error);
+  main
+    .loadFile(uiPath)
+    .then(async () => {
+      if (
+        !process.argv.some((x) => x.startsWith("--viewcheck-update-ready=")) ||
+        loadError
+      )
+        return;
+      for (let i = 0; i < 40; i++) {
+        if (
+          !wc.isDestroyed() &&
+          (await wc.executeJavaScript(
+            "!!window.viewcheck && !!document.querySelector('h1')",
+          ))
+        ) {
+          await acknowledgeUpdate();
+          return;
+        }
+        await delay(100);
+      }
+    })
+    .catch(console.error);
   main.on("closed", () => {
     main = null;
     if (active) {
@@ -435,6 +497,13 @@ app.whenReady().then(async () => {
   } catch (e) {
     loadError = cleanError(e);
   }
+  updater = createUpdater({
+    notify: (state) => {
+      if (main && !main.isDestroyed())
+        main.webContents.send("vc:update", state);
+    },
+    canInstall: () => !active && pendingWrites === 0 && !loadError,
+  });
   register();
   createMain();
   if (smoke) {
