@@ -80,23 +80,42 @@ function visual(c) {
 </div><figcaption><span class="signal"></span>${c.preview}</figcaption>
 </figure>`;
 }
+function story(lang, c) {
+  const zh = lang === 'zh-CN';
+  const labels = zh ? ['多端截图', '定位问题', '交给 Codex'] : ['Capture', 'Diagnose', 'Handoff to Codex'];
+  const captions = zh ? ['相同地址，不同视口。', '发现差异，定位溢出。', '把证据整理成下一次修改。'] : ['One URL, multiple viewports.', 'Find the change and locate overflow.', 'Turn evidence into the next fix.'];
+  const panel = (i, body) => `<div class="story-panel" data-story-panel="${i}"><p class="demo-kicker">0${i+1} / 03 · ${labels[i]}</p><h3>${captions[i]}</h3>${body}</div>`;
+  const screen = (label, size) => `<div class="demo-screen"><div class="demo-screen-top"><i></i><i></i><i></i><b>${label}</b></div><div class="demo-screen-body"><span></span><span></span><span></span><div><i></i><i></i><i></i></div></div><small>${size}</small></div>`;
+  return `<div class="scroll-story" data-scroll-story>
+    <ol class="steps story-steps">${c.steps.map((s,i)=>`<li id="workflow-${i+1}" data-story-step="${i}"><div class="step-index">0${i+1}</div><h3>${s.title}</h3><p>${s.text}</p></li>`).join('')}</ol>
+    <figure class="story-visual" aria-label="${escape(c.preview)}">
+      <div class="story-window"><div class="story-toolbar"><span class="window-mark">✓</span><strong>ViewCheck</strong><span class="demo-local">LOCAL · DEMO</span></div>
+      <div class="story-controls" role="group" aria-label="${zh?'演示步骤':'Demo steps'}" hidden>${labels.map((label,i)=>`<button type="button" data-story-button="${i}" aria-pressed="${i===0}">${label}</button>`).join('')}</div>
+      ${panel(0,`<div class="demo-address">◎ localhost:5173</div><div class="demo-devices">${screen('Desktop','1440 × 900')}${screen('Tablet','768 × 1024')}${screen('Mobile','390 × 844')}</div>`)}
+      ${panel(1,`<div class="demo-compare"><div class="demo-diff">${screen(c.previewBaseline,'390 × 844')}</div><div class="demo-diff changed">${screen(c.previewCurrent,'390 × 844')}<span class="demo-diff-marker" aria-hidden="true"></span></div></div><div class="demo-finding"><span>!</span><div><strong>${c.previewIssue}</strong><small>430 px / 390 px</small></div></div>`)}
+      ${panel(2,`<div class="demo-report"><span>REPORT.md</span><code># Visual QA<br><br>URL: localhost:5173<br>Viewport: 390 × 844<br><br>- Horizontal overflow<br>- Baseline / current screenshot<br>- Reproduction steps</code></div><div class="demo-report-ready"><span>✓</span> ${zh?'Markdown 报告 · 本地导出':'Markdown report · Local export'}</div>`)}
+      <div class="story-meter" aria-hidden="true"><i></i></div></div>
+      <figcaption>${c.preview}</figcaption>
+    </figure>
+  </div>`;
+}
 function home(lang, c) {
-  return `${head(lang,c.title,c.description)}<body>${header(lang,c)}
+  return `${head(lang,c.title,c.description)}<body><div class="page-progress" aria-hidden="true"></div>${header(lang,c)}
 <main id="main">
 <section class="hero site-shell"><div class="hero-copy"><p class="badge"><span></span>${c.badge}</p>
 <h1>${c.headline[0]}<br><span>${c.headline[1]}</span></h1><p class="hero-description">${c.heroCopy}</p>
 <div class="hero-actions"><a class="button primary" href="#start">${c.primary} <span aria-hidden="true">→</span></a><a class="button secondary" href="#workflow">${c.secondary}</a></div>
 <ul class="hero-notes">${c.heroNotes.map(n=>`<li><span aria-hidden="true">✓</span>${n}</li>`).join('')}</ul>
-</div>${visual(c)}</section>
+</div>${visual(c)}<a class="scroll-cue" href="#workflow"><span aria-hidden="true">↓</span> ${lang==='en'?'Scroll to explore':'滚动探索工作流程'}</a></section>
 <section class="flow-section" id="workflow"><div class="site-shell section-inner"><div class="section-heading"><p class="eyebrow">${c.flowEyebrow}</p><h2>${c.flowTitle}</h2><p>${c.flowCopy}</p></div>
-<ol class="steps">${c.steps.map((s,i)=>`<li><div class="step-index">0${i+1}</div><h3>${s.title}</h3><p>${s.text}</p></li>`).join('')}</ol></div></section>
+${story(lang,c)}</div></section>
 <section class="features-section" id="features"><div class="site-shell section-inner"><div class="section-heading"><p class="eyebrow">${c.capabilitiesEyebrow}</p><h2>${c.capabilitiesTitle}</h2><p>${c.capabilitiesCopy}</p></div>
 <div class="feature-grid">${c.features.map(s=>`<article class="feature"><div class="feature-icon">${icon(s.icon)}</div><h3>${s.title}</h3><p>${s.text}</p></article>`).join('')}</div>
 <aside class="localbox"><div class="local-icon"><svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 4 30 9v9c0 7-7 12-12 14C13 30 6 25 6 18V9z" stroke-linejoin="round"/><path d="m12 18 4 4 8-8" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><h3>${c.localTitle}</h3><p>${c.localCopy}</p><p class="note">${c.localNote}</p></div></aside>
 </div></section>
 <section id="start" class="start-section"><div class="site-shell section-inner start-grid"><div class="start-copy"><p class="eyebrow">${c.gettingEyebrow}</p><h2>${c.gettingTitle}</h2><p>${c.gettingCopy}</p><div class="start-actions"><a href="${escape(verifiedRelease.dmg)}" class="button primary">${c.downloadDmg} ${arrow}</a><a href="${escape(verifiedRelease.zip)}" class="button secondary">${c.downloadZip} ${arrow}</a></div><div class="release-links"><a href="${escape(release)}">${c.releaseButton} ${arrow}</a><a href="${repo}">${c.repoButton} ${arrow}</a></div><div class="release-guide"><p><strong>${c.installTitle}</strong> ${c.installCopy}</p><p><strong>${c.securityTitle}</strong> ${c.securityCopy}</p><p><strong>${c.updateTitle}</strong> ${c.updateCopy}</p></div></div><div class="buildbox"><div class="code-head"><span>${c.buildLabel}</span><span class="code-shell">TERMINAL</span></div><pre><code>${c.commands.map(escape).join('\n')}</code></pre><p>${c.buildCopy}</p></div></div></section>
 <section class="faq-section"><div class="site-shell section-inner faq-grid"><h2>${c.faqTitle}</h2><div class="faq-list">${c.questions.map(x=>`<details><summary>${x.q}<span aria-hidden="true">+</span></summary><p>${x.a}</p></details>`).join('')}</div></div></section>
-</main><footer><div class="site-shell footer-inner"><div><a class="brand" href="#top">${logo}</a><p>${c.footer}</p></div><div class="footer-links"><a href="${repo}">GitHub</a><a href="#top">${c.backTop} ↑</a><span>${c.copyright}</span></div></div></footer></body></html>\n`;
+</main><footer><div class="site-shell footer-inner"><div><a class="brand" href="#top">${logo}</a><p>${c.footer}</p></div><div class="footer-links"><a href="${repo}">GitHub</a><a href="#top">${c.backTop} ↑</a><span>${c.copyright}</span></div></div></footer><script src="${base}motion.js" defer></script></body></html>\n`;
 }
 
 await rm(output, { recursive: true, force: true });
@@ -105,6 +124,7 @@ await Promise.all([
   writeFile(join(output,'index.html'), home('zh-CN',content['zh-CN'])),
   writeFile(join(output,'en','index.html'), home('en',content.en)),
   writeFile(join(output,'404.html'), `${head('zh-CN', '404 · ViewCheck', content['zh-CN'].errorText)}<body class="error-page"><main><a class="brand" href="${base}">${logo}</a><p class="eyebrow">404</p><h1>${content['zh-CN'].errorTitle}</h1><p>${content['zh-CN'].errorText}</p><a class="button primary" href="${base}">${content['zh-CN'].errorLink} →</a></main></body></html>\n`),
+  writeFile(join(output,'motion.js'), await readFile(join(directory,'src','motion.js'))),
   writeFile(join(output,'styles.css'), await readFile(join(directory,'src','styles.css'))),
   writeFile(join(output,'favicon.svg'), await readFile(join(directory,'src','favicon.svg'))),
   writeFile(join(output,'.nojekyll'), ''),

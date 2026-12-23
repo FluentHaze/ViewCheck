@@ -1,6 +1,6 @@
 # ViewCheck website
 
-ViewCheck's bilingual product website is a static, dependency-free Node.js build. The entry points are Simplified Chinese and English; navigation, content, examples and FAQs work without JavaScript. The illustrated workbench is explicitly a concept preview, not an actual app screenshot.
+ViewCheck's bilingual product website is a static, dependency-free Node.js build. The entry points are Simplified Chinese and English; navigation, content, examples and FAQs work without JavaScript. A small local script enhances the page with native-scroll chapters, a progress rail and interactive demo controls. Desktop scroll chapters are enabled only when the viewport is sufficiently wide/tall and reduced motion is off; mobile and reduced-motion users can select the illustrative chapters manually. The illustrated workbench is explicitly a concept preview, not an actual app screenshot.
 
 ## Local preview
 
@@ -13,7 +13,7 @@ npm run preview
 
 Open <http://127.0.0.1:4173/> (Chinese) or <http://127.0.0.1:4173/en/>. Run `npm test` to check generation for both hosting bases.
 
-Optional real browser regression: with Node.js 22+ and Google Chrome installed, run `npm run test:browser`. Set `CHROME_BIN` to another installed Chromium executable if necessary. The script starts temporary loopback-only preview and DevTools endpoints, uses a disposable browser profile, and checks Chinese/English at 390px and 1280px on each hosting base, including link paths, no-script content, responsive overflow, mouse/keyboard disclosure, and HTTP 404. It prints a temporary path containing screenshots for manual review.
+Optional real browser regression: with Node.js 22+ and Google Chrome installed, run `npm run test:browser`. Set `CHROME_BIN` to another installed Chromium executable if necessary. The script starts temporary loopback-only preview and DevTools endpoints, uses a disposable browser profile, and checks Chinese/English at 390px and 1280px on each hosting base, including link paths, no-script content, responsive overflow, scroll chapter progression and reversal, keyboard demo controls, reduced motion, mouse/keyboard disclosure, and HTTP 404. It prints a temporary path containing screenshots for manual review.
 
 ## Deployment
 

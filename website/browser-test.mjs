@@ -69,7 +69,34 @@ try {
           return {lang:document.documentElement.lang,width:innerWidth,docWidth:document.documentElement.scrollWidth,h1:document.querySelector('h1').getBoundingClientRect().width,htmlLang:document.documentElement.lang,scriptCount:document.scripts.length,links:external.length,bad,stylesheet:document.styleSheets.length,faq:document.querySelectorAll('details').length,brand:document.querySelector('.brand').getBoundingClientRect().toJSON(),nav:document.querySelector('nav').getBoundingClientRect().toJSON()};
         })()`);
         assert.equal(stats.lang,locale);assert.equal(stats.width,width);assert.ok(stats.docWidth<=width,`overflow ${JSON.stringify(stats)}`);
-        assert.equal(stats.scriptCount,0);assert.equal(stats.faq,4);assert.ok(stats.links>=4);assert.deepEqual(stats.bad,[]);assert.ok(stats.stylesheet>0);assert.deepEqual(errors,[]);
+        assert.equal(stats.scriptCount,1);assert.equal(stats.faq,4);assert.ok(stats.links>=4);assert.deepEqual(stats.bad,[]);assert.ok(stats.stylesheet>0);assert.deepEqual(errors,[]);
+        // Native scroll updates the progress rail and advances / reverses the story.
+        await waitFor(async()=>await evaluate("!document.querySelector('.story-controls').hidden"),'motion initialized');
+        const state=()=>evaluate("({active:document.querySelector('[data-scroll-story]').dataset.activeStep, visible:[...document.querySelectorAll('[data-story-panel]')].filter(x=>!x.hidden).length,progress:Number(getComputedStyle(document.documentElement).getPropertyValue('--page-progress'))})");
+        assert.equal((await state()).visible,1);
+        if(width===1280) {
+          for(const i of [0,1,2,0]){
+            await evaluate(`document.querySelector('[data-story-step="${i}"]').scrollIntoView({block:'center',behavior:'instant'})`);
+            await waitFor(async()=> (await state()).active===String(i),'scroll stage '+i);
+          }
+          assert.ok((await state()).progress>0);
+        }
+        // Actual keyboard activation of a demo control.
+        await evaluate("document.querySelectorAll('[data-story-button]')[2].focus()");
+        await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
+        await send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
+        await waitFor(async()=> (await state()).active==='2','demo button selection');
+        assert.equal((await state()).visible,1);
+        if(base==='/' && locale==='zh-CN') {
+          await sleep(450);
+          const screenshot=await send('Page.captureScreenshot',{format:'png'});
+          await writeFile(join(temp,`story-${width}.png`),Buffer.from(screenshot.data,'base64'));
+        }
+        // A change in system preference disables scroll motion and preserves manual demo controls.
+        await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
+        await waitFor(async()=>await evaluate("!document.querySelector('[data-scroll-story]').classList.contains('is-scroll-enabled')"),'reduced motion');
+        assert.equal(await evaluate("getComputedStyle(document.querySelector('.page-progress')).display"),'none');
+        await send('Emulation.setEmulatedMedia',{features:[]});
         // Native details disclosure via actual mouse and keyboard interactions.
         const summary=await evaluate("(()=>{const s=document.querySelector('summary');s.scrollIntoView({block:'center',behavior:'instant'});const r=s.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()");
         await send('Input.dispatchMouseEvent',{type:'mousePressed',x:summary.x,y:summary.y,button:'left',clickCount:1});
@@ -81,16 +108,21 @@ try {
         await send('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
         await waitFor(async()=>await evaluate("!document.querySelector('details').open"),'keyboard details close');
         await evaluate('scrollTo({top:0,behavior:"instant"})');
-        await sleep(120);
+        await sleep(1000);
         if(base==='/' && locale==='zh-CN') {
            const image=await send('Page.captureScreenshot',{format:'png'});
            await writeFile(join(temp,`viewcheck-${width}.png`),Buffer.from(image.data,'base64'));
         }
         const translated=await evaluate("document.querySelector('.locale').href");
         assert.equal(translated,origin+base+(locale==='en'?'':'en/'));
-        console.log('PASS',base,locale,width,'zero horizontal overflow, no script/failed assets, valid links, mouse + keyboard FAQ');
+        console.log('PASS',base,locale,width,'zero horizontal overflow, scroll and keyboard demo, reduced motion, valid links, mouse + keyboard FAQ');
       }
     }
+    await send('Emulation.setScriptExecutionDisabled',{value:true});
+    await nav(origin+base);
+    await send('Emulation.setScriptExecutionDisabled',{value:false});
+    assert.equal(await evaluate("document.querySelector('.story-controls').hidden"),true);
+    assert.equal(await evaluate("[...document.querySelectorAll('[data-story-panel]')].filter(x=>!x.hidden).length"),3);
     const missing=await fetch(origin+base+'__viewcheck_404__');assert.equal(missing.status,404); assert.ok((await missing.text()).includes('href="'+base+'"'));
     server.kill('SIGTERM');server=undefined;
   }

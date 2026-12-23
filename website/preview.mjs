@@ -12,7 +12,7 @@ for (let i = 0; i < args.length; i += 2) {
   else throw new Error('Usage: node preview.mjs [--base /ViewCheck/] [--port 4173]');
 }
 if (!/^\/(?:[a-zA-Z0-9_-]+\/)*$/.test(base) || !Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid preview options');
-const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8' };
+const mime = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8' };
 createServer(async (req, res) => {
   let code = 200;
   let path;
