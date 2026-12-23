@@ -41,7 +41,7 @@ exports.smoke = async function ({
     }
     res.writeHead(200, { "content-type": "text/html" });
     res.end(
-      `<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ViewCheck fixture</title><style>body{margin:0;background:${revision ? "#c4eedf" : "#e4ebfb"}}h1{font:28px sans-serif}.wide{width:${revision ? "200" : "700"}px;background:#d36;height:80px}.clip{overflow:hidden;width:60px;white-space:nowrap}.bottom-marker{position:fixed;left:20px;bottom:0;width:26px;height:12px;background:#ed1c24;z-index:100}</style><h1>Fixture revision ${revision}</h1><div class="wide"></div><p class="clip">This content is visibly clipped by design</p><a href="#missing">missing</a><div class="bottom-marker"></div><script>console.error('fixture error');</script></html>`,
+      `<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ViewCheck fixture</title><style>body{margin:0;background:${revision ? "#c4eedf" : "#e4ebfb"}}h1{font:28px sans-serif}.wide{width:${revision ? "200" : "700"}px;background:#d36;height:80px}.clip{overflow:hidden;width:60px;white-space:nowrap}.bottom-marker{position:fixed;left:20px;bottom:24px;width:26px;height:12px;background:#ed1c24;z-index:100}</style><h1>Fixture revision ${revision}</h1><div class="wide"></div><p class="clip">This content is visibly clipped by design</p><a href="#missing">missing</a><div class="bottom-marker"></div><script>console.error('fixture error');</script></html>`,
     );
   });
   await new Promise((resolve, reject) => {
@@ -128,9 +128,16 @@ exports.smoke = async function ({
     assert.deepEqual(image.getSize(), { width: 390, height: 844 });
     const bottomMarker = (img, width, height) => {
       const pixels = img.toBitmap();
-      const offset = ((height - 5) * width + 30) * 4;
-      assert(pixels[offset + 2] > 220 && pixels[offset + 1] < 60 && pixels[offset] < 80,
-        "bottom marker missing or distorted: " + [...pixels.subarray(offset, offset + 4)]);
+      // The overflow fixture intentionally creates a native horizontal scrollbar.
+      // On Windows it can reserve up to 20px. Check the 12px marker in the expected
+      // band (always below the runner's 720px display boundary), not the scrollbar.
+      const isRed = offset => pixels[offset + 2] > 220 && pixels[offset + 1] < 60 && pixels[offset] < 80;
+      let rows = 0;
+      for (let y = height - 60; y < height - 24; y++) {
+        const offset = (y * width + 30) * 4;
+        if (isRed(offset) && isRed((y * width + 35) * 4)) rows++;
+      }
+      assert(rows >= 10, "bottom marker missing or distorted: "+rows+" matching rows");
     };
     bottomMarker(image, 390, 844);
     const desktop = nativeImage.createFromDataURL(
