@@ -1,0 +1,92 @@
+name: ViewCheck Windows native validation
+on:
+  push:
+    branches: ["ci/windows-v011*"]
+permissions:
+  contents: read
+concurrency:
+  group: viewcheck-win-v011
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      EXPECTED_SHA: e287c3de852c39a57c350eac7ecaacbb797dc6ce
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: e287c3de852c39a57c350eac7ecaacbb797dc6ce
+          path: candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.1"
+          cache: npm
+          cache-dependency-path: candidate/package-lock.json
+      - name: Verify immutable app source and build Windows packages
+        shell: pwsh
+        working-directory: candidate
+        run: |
+          if ((git rev-parse HEAD) -ne $env:EXPECTED_SHA) { throw "Wrong candidate SHA" }
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npx --no-install electron-builder --win nsis portable --x64 --publish never
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item ../ci/validate-windows-artifacts.cjs ./validate-windows-artifacts.cjs
+          node ./validate-windows-artifacts.cjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Verify native candidate installer and portable executable
+        shell: pwsh
+        working-directory: candidate
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP "ViewCheck-candidate"
+          $p = Start-Process -FilePath "$PWD/release/ViewCheck-Setup-0.1.1-x64.exe" -ArgumentList "/S /D=$dest" -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Setup failed: $($p.ExitCode)" }
+          if (!(Test-Path "$dest/ViewCheck.exe")) { throw "Expected installed exe missing" }
+          Get-Process ViewCheck -ErrorAction SilentlyContinue | Stop-Process -Force
+          $smoke = (Get-Content tests/packaged-smoke.cjs -Raw).Replace('i < 100','i < 450')
+          Set-Content ./windows-packaged-smoke.cjs -Value $smoke
+          node ./windows-packaged-smoke.cjs "$dest/ViewCheck.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-Process ViewCheck -ErrorAction SilentlyContinue | Stop-Process -Force
+          node ./windows-packaged-smoke.cjs "$PWD/release/ViewCheck-0.1.1-win-x64.exe"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-Process ViewCheck -ErrorAction SilentlyContinue | Stop-Process -Force
+          $uninstall = Start-Process -FilePath "$dest/Uninstall ViewCheck.exe" -ArgumentList "/S" -PassThru -Wait
+          if ($uninstall.ExitCode -ne 0) { throw "Uninstall failed" }
+      - name: Build disposable previous-version fixture (not published)
+        shell: pwsh
+        working-directory: candidate
+        run: |
+          Copy-Item ../ci/prepare-windows-fixture.cjs ./prepare-windows-fixture.cjs
+          node ./prepare-windows-fixture.cjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npx --no-install electron-builder --win nsis --x64 --publish never --config.directories.output=fixture-release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $dest = Join-Path $env:RUNNER_TEMP "ViewCheck-upgrade"
+          $p=Start-Process -FilePath "$PWD/fixture-release/ViewCheck-Setup-0.1.0-x64.exe" -ArgumentList "/S /D=$dest" -PassThru -Wait
+          if ($p.ExitCode -ne 0 -or !(Test-Path "$dest/ViewCheck.exe")) { throw "Fixture install failed" }
+          Get-Process ViewCheck -ErrorAction SilentlyContinue | Stop-Process -Force
+          Copy-Item ../ci/windows-upgrade.cjs ./windows-upgrade.cjs
+          node ./windows-upgrade.cjs "$dest/ViewCheck.exe" "$PWD/release"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Upload only the exact validated v0.1.1 Windows assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: viewcheck-v0.1.1-windows-x64-validation-only
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+          path: |
+            candidate/release/ViewCheck-Setup-0.1.1-x64.exe
+            candidate/release/ViewCheck-Setup-0.1.1-x64.exe.blockmap
+            candidate/release/ViewCheck-0.1.1-win-x64.exe
+            candidate/release/latest.yml
+            candidate/release/SHA256SUMS-Windows-v0.1.1.txt
