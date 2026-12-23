@@ -344,3 +344,10 @@ footer { border-top: 1px solid var(--line); background: #f9fbfd; }
   .motion-enabled *, .motion-enabled *::before, .motion-enabled *::after { animation: none !important; transition: none !important; }
   .motion-enabled .hero .window { transform: none; }
 }
+
+/* Platform-specific downloads: no automatic platform hiding. */
+.platform-downloads { display:grid; gap:12px; margin-top:24px; }
+.platform-download { border:1px solid var(--line); border-radius:12px; background:#fff; padding:18px; }
+.platform-download h3 { margin:0 0 6px; font-size:17px; }
+.platform-download p { font-size:13px; line-height:1.6; }
+.platform-download .start-actions { margin-top:12px; gap:8px; }

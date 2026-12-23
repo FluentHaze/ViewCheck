@@ -10,20 +10,25 @@ const base = args.length === 0 ? '/' : args[0] === '--base' && args.length === 2
 if (!/^\/(?:[a-zA-Z0-9_-]+\/)*$/.test(base)) throw new Error('Usage: node build.mjs [--base /ViewCheck/]');
 
 const repo = 'https://github.com/FluentHaze/ViewCheck';
-// Verified release metadata. Update all three values only after checking the published page and assets.
+// Verified release metadata. Update all values only after checking the published page and assets.
 // Missing or invalid metadata is a build error.
 const verifiedRelease = Object.freeze({
-  page: 'https://github.com/FluentHaze/ViewCheck/releases/tag/v0.1.1',
-  dmg: 'https://github.com/FluentHaze/ViewCheck/releases/download/v0.1.1/ViewCheck-0.1.1-mac-arm64.dmg',
-  zip: 'https://github.com/FluentHaze/ViewCheck/releases/download/v0.1.1/ViewCheck-0.1.1-mac-arm64.zip',
+  page: 'https://github.com/FluentHaze/ViewCheck/releases/tag/v0.1.2',
+  dmg: 'https://github.com/FluentHaze/ViewCheck/releases/download/v0.1.2/ViewCheck-0.1.2-mac-arm64.dmg',
+  zip: 'https://github.com/FluentHaze/ViewCheck/releases/download/v0.1.2/ViewCheck-0.1.2-mac-arm64.zip',
+  setup: 'https://github.com/FluentHaze/ViewCheck/releases/download/v0.1.2/ViewCheck-Setup-0.1.2-x64.exe',
+  portable: 'https://github.com/FluentHaze/ViewCheck/releases/download/v0.1.2/ViewCheck-0.1.2-win-x64.exe',
 });
 const release = verifiedRelease.page;
-if (release !== repo + '/releases/tag/v0.1.1') throw new Error('Awaiting verified v0.1.1 release URL.');
+const downloadRoot = repo + '/releases/download/v0.1.2/';
+if (verifiedRelease.setup !== downloadRoot + 'ViewCheck-Setup-0.1.2-x64.exe'
+    || verifiedRelease.portable !== downloadRoot + 'ViewCheck-0.1.2-win-x64.exe') throw new Error('Invalid Windows verified release assets.');
+if (release !== repo + '/releases/tag/v0.1.2') throw new Error('Awaiting verified v0.1.2 release URL.');
 for (const [kind, value] of Object.entries({dmg: verifiedRelease.dmg, zip: verifiedRelease.zip})) {
   if (typeof value !== 'string') throw new Error('Awaiting verified macOS '+kind+' asset URL.');
   const url = new URL(value);
   if (url.protocol !== 'https:' || url.origin !== 'https://github.com' || url.username || url.password || url.search || url.hash
-    || !url.pathname.startsWith('/FluentHaze/ViewCheck/releases/download/v0.1.1/')
+    || !url.pathname.startsWith('/FluentHaze/ViewCheck/releases/download/v0.1.2/')
     || !url.pathname.toLowerCase().endsWith('.'+kind)) throw new Error('Invalid verified release asset: '+kind);
 }
 const escape = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
@@ -113,7 +118,7 @@ ${story(lang,c)}</div></section>
 <div class="feature-grid">${c.features.map(s=>`<article class="feature"><div class="feature-icon">${icon(s.icon)}</div><h3>${s.title}</h3><p>${s.text}</p></article>`).join('')}</div>
 <aside class="localbox"><div class="local-icon"><svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 4 30 9v9c0 7-7 12-12 14C13 30 6 25 6 18V9z" stroke-linejoin="round"/><path d="m12 18 4 4 8-8" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><h3>${c.localTitle}</h3><p>${c.localCopy}</p><p class="note">${c.localNote}</p></div></aside>
 </div></section>
-<section id="start" class="start-section"><div class="site-shell section-inner start-grid"><div class="start-copy"><p class="eyebrow">${c.gettingEyebrow}</p><h2>${c.gettingTitle}</h2><p>${c.gettingCopy}</p><div class="start-actions"><a href="${escape(verifiedRelease.dmg)}" class="button primary">${c.downloadDmg} ${arrow}</a><a href="${escape(verifiedRelease.zip)}" class="button secondary">${c.downloadZip} ${arrow}</a></div><div class="release-links"><a href="${escape(release)}">${c.releaseButton} ${arrow}</a><a href="${repo}">${c.repoButton} ${arrow}</a></div><div class="release-guide"><p><strong>${c.installTitle}</strong> ${c.installCopy}</p><p><strong>${c.securityTitle}</strong> ${c.securityCopy}</p><p><strong>${c.updateTitle}</strong> ${c.updateCopy}</p></div></div><div class="buildbox"><div class="code-head"><span>${c.buildLabel}</span><span class="code-shell">TERMINAL</span></div><pre><code>${c.commands.map(escape).join('\n')}</code></pre><p>${c.buildCopy}</p></div></div></section>
+<section id="start" class="start-section"><div class="site-shell section-inner start-grid"><div class="start-copy"><p class="eyebrow">${c.gettingEyebrow}</p><h2>${c.gettingTitle}</h2><p>${c.gettingCopy}</p><div class="platform-downloads"><div class="platform-download"><h3>${c.macLabel}</h3><p>${c.macNote}</p><div class="start-actions"><a href="${escape(verifiedRelease.dmg)}" class="button primary">${c.downloadDmg} ${arrow}</a><a href="${escape(verifiedRelease.zip)}" class="button secondary">${c.downloadZip} ${arrow}</a></div></div><div class="platform-download"><h3>${c.windowsLabel}</h3><p>${c.windowsNote}</p><div class="start-actions"><a href="${escape(verifiedRelease.setup)}" class="button primary">${c.downloadSetup} ${arrow}</a><a href="${escape(verifiedRelease.portable)}" class="button secondary">${c.downloadPortable} ${arrow}</a></div></div></div><div class="release-links"><a href="${escape(release)}">${c.releaseButton} ${arrow}</a><a href="${repo}">${c.repoButton} ${arrow}</a></div><div class="release-guide"><p><strong>${c.installTitle}</strong> ${c.installCopy}</p><p><strong>${c.securityTitle}</strong> ${c.securityCopy}</p><p><strong>${c.updateTitle}</strong> ${c.updateCopy}</p></div></div><div class="buildbox"><div class="code-head"><span>${c.buildLabel}</span><span class="code-shell">TERMINAL</span></div><pre><code>${c.commands.map(escape).join('\n')}</code></pre><p>${c.buildCopy}</p></div></div></section>
 <section class="faq-section"><div class="site-shell section-inner faq-grid"><h2>${c.faqTitle}</h2><div class="faq-list">${c.questions.map(x=>`<details><summary>${x.q}<span aria-hidden="true">+</span></summary><p>${x.a}</p></details>`).join('')}</div></div></section>
 </main><footer><div class="site-shell footer-inner"><div><a class="brand" href="#top">${logo}</a><p>${c.footer}</p></div><div class="footer-links"><a href="${repo}">GitHub</a><a href="#top">${c.backTop} ↑</a><span>${c.copyright}</span></div></div></footer><script src="${base}motion.js" defer></script></body></html>\n`;
 }

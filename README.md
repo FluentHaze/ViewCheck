@@ -23,7 +23,7 @@ npm run dev
 
 `npm run build` 检查 TypeScript 并打包界面。`npm run test:desktop` 在独立临时目录启动真实 Chromium 和本地测试页，验证捕获、报告及对比；不读取现有用户历史。
 
-macOS Apple Silicon 可运行 `npm run package:mac` 构建 DMG / ZIP，未经过 Apple 公证。Windows 源码可用 `npm run package:win` 构建，未实测的安装包请勿视为已验证发布。
+macOS Apple Silicon 可运行 `npm run package:mac` 构建 DMG / ZIP，未经过 Apple 公证。Windows x64 可运行 `npm run package:win` 构建 Setup 与便携版。下载安装包请前往 [v0.1.2 官方发布页](https://github.com/FluentHaze/ViewCheck/releases/tag/v0.1.2)，并核对对应平台校验值。Windows 安装包未进行代码签名。
 
 ## 使用流程
 
@@ -45,4 +45,4 @@ MIT © FluentHaze
 
 macOS 安装：打开 DMG，按图示把 ViewCheck 拖入 Applications（应用程序），从应用程序启动。当前安装包使用 ad-hoc 签名，未经过 Apple 公证；仅在确认下载来源可信后，若被 macOS 拦截，可按 DMG 的首次打开指引前往「隐私与安全性」进行单次允许。安装盘不会修改 Finder 或系统安全设置。Finder 若已设置显示隐藏文件，可能看到系统生成的 .background / .VolumeIcon 等安装盘资源，不影响使用。
 
-首次启动会展示四步验收引导，完成或跳过后保存本地状态，亦可从侧栏重新打开。侧栏底部提供版本更新入口：检查 GitHub 官方稳定发布、下载并校验、由用户点击安装后重启；不自动安装。Mac 安装目录必须已安装且当前用户可以写入，否则使用官方安装包手动替换。Windows NSIS 更新路径保留，未经过对应平台实测前不宣称其已经验证。便携版和开发模式仅提供手动更新入口。
+首次启动会展示四步验收引导，完成或跳过后保存本地状态，亦可从侧栏重新打开。侧栏底部提供版本更新入口：检查 GitHub 官方稳定发布、下载并校验、由用户点击安装后重启；不自动安装。Mac 安装目录必须已安装且当前用户可以写入，否则使用官方安装包手动替换。Windows x64 Setup 安装版支持应用内检查、下载校验并确认重启更新；便携版（无需安装）和开发模式仅提供手动更新入口。Intel Mac 尚未完成实机验证。
