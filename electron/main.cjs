@@ -110,8 +110,12 @@ async function capture(run, view, controller) {
   const win = new BrowserWindow({
     show: false,
     useContentSize: true,
+    frame: false,
+    enableLargerThanScreen: true,
     width: view.width,
     height: view.height,
+    minWidth: view.width,
+    minHeight: view.height,
     paintWhenInitiallyHidden: true,
     webPreferences: {
       session: s,
@@ -120,9 +124,7 @@ async function capture(run, view, controller) {
       sandbox: true,
       webSecurity: true,
       backgroundThrottling: false,
-      // Keep the native window hidden; Chromium emulation owns the viewport.
-      // OSR uses a monitor-constrained compositor on some Windows systems.
-      offscreen: false,
+      offscreen: true,
       webviewTag: false,
       enableWebSQL: false,
     },
@@ -156,19 +158,11 @@ async function capture(run, view, controller) {
   try {
     const result = await Promise.race([
       (async () => {
-        // The native window can be clamped to the monitor work area (notably on
-        // Windows). Emulate the requested CSS viewport independently of it.
-        // This fixed, main-process-only CDP session is never exposed to the page.
-        await win.loadURL("about:blank");
-        if (controller.cancelled || win.isDestroyed()) throw Error("已取消");
-        phase = "配置渲染视口";
-        wc.debugger.attach("1.3");
-        await wc.debugger.sendCommand("Emulation.setDeviceMetricsOverride", {
-          width: view.width,
-          height: view.height,
-          deviceScaleFactor: 1,
-          mobile: false,
-        });
+        // Initial window creation may clamp bounds to the display (e.g. a
+        // 720px-height Windows work area). Explicit content sizing after
+        // construction preserves the requested viewport on a hidden OSR window.
+        win.setMinimumSize(view.width, view.height);
+        win.setContentSize(view.width, view.height);
         phase = "加载目标页面";
         await win.loadURL(run.url);
         if (controller.cancelled) throw Error("已取消");
@@ -183,18 +177,24 @@ async function capture(run, view, controller) {
             "渲染视口与指定尺寸不一致：" + data.width + "x" + data.height,
           );
         phase = "获取原始截图";
-        const screenshot = await wc.debugger.sendCommand("Page.captureScreenshot", {
-          format: "png",
-          fromSurface: true,
-          captureBeyondViewport: true,
-          clip: { x: 0, y: 0, width: view.width, height: view.height, scale: 1 },
-        });
-        const png = Buffer.from(screenshot.data, "base64");
-        const image = nativeImage.createFromBuffer(png);
+        const image = await wc.capturePage();
         if (image.isEmpty()) throw Error("Chromium 未生成截图");
-        const size = image.getSize();
-        if (size.width !== view.width || size.height !== view.height)
-          throw Error("截图与指定尺寸不一致：" + size.width + "x" + size.height);
+        let png = image.toPNG();
+        let pixels = nativeImage.createFromBuffer(png);
+        let size = pixels.getSize();
+        if (size.width !== view.width || size.height !== view.height) {
+          // Only downsample full screenshots rasterized at the reported DPR.
+          // A monitor-clipped image or incorrect proportions must never be stretched.
+          const dpr = data.dpr;
+          if (!Number.isFinite(dpr) || dpr <= 1 ||
+              Math.abs(size.width - view.width * dpr) > 1 ||
+              Math.abs(size.height - view.height * dpr) > 1)
+            throw Error("截图与指定尺寸不一致：" + size.width + "x" + size.height);
+          png = pixels.resize({width:view.width,height:view.height,quality:"best"}).toPNG();
+          size = nativeImage.createFromBuffer(png).getSize();
+          if (size.width !== view.width || size.height !== view.height)
+            throw Error("截图归一化尺寸不一致：" + size.width + "x" + size.height);
+        }
         if (controller.cancelled) throw Error("已取消");
         const success = {
           ...base,

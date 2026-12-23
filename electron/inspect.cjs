@@ -35,6 +35,6 @@ const inspectScript = `(() => {
       }
     }
   }
-  return {width,height:innerHeight,issues,title:document.title.slice(0,200)};
+  return {width,height:innerHeight,dpr:devicePixelRatio,issues,title:document.title.slice(0,200)};
 })()`;
 module.exports = { inspectScript };

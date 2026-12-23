@@ -87,7 +87,7 @@ async function main() {
     for (let i = 0; i < 100; i++) {
       if (
         await evaluate(
-          "!!window.viewcheck&&document.body.innerText.includes('ViewCheck')",
+          "!!window.viewcheck&&!!document.body&&document.body.innerText.includes('ViewCheck')",
         )
       )
         break;
