@@ -1,0 +1,47 @@
+name: Publish verified ViewCheck v0.1.3 draft
+on:
+  push:
+    branches: ["ci/publish-viewcheck-v013*"]
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: viewcheck-v013-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      APP_SHA: "7354c4056aca17b75c88c2866e0838a1c9db1f63"
+      STAGE_SHA: "fee48f626e13b3d2d901191fcf646325f422c931"
+      STAGE_RUN: "51505768863"
+      RELEASE_ID: "495600967"
+      ASSET_METADATA: '[{"name":"SHA256SUMS-Mac-v0.1.3.txt","size":877,"digest":"sha256:cda6af228c83c854076088946c4e1b6a97ed19ee28518057fafaaec70ceaf583"},{"name":"SHA256SUMS-Windows-v0.1.3.txt","size":372,"digest":"sha256:1428c5577cadcf190f5c965300928c9cf51b55cc24953351657b2ea3643ce0f2"},{"name":"ViewCheck-0.1.3-mac-arm64.dmg","size":124402074,"digest":"sha256:a758f9f2177b21d818319d646c4eac782798fdab72847405dbcdc636cf262e62"},{"name":"ViewCheck-0.1.3-mac-arm64.dmg.blockmap","size":131840,"digest":"sha256:a11454bb9264d80db1a9b40383c03bada37db3d8e1aceaa50718b267d301b806"},{"name":"ViewCheck-0.1.3-mac-arm64.zip","size":119372924,"digest":"sha256:f9769733871d52c195773b77f08f9e437c48be6d894a0181fc671e86280f39b1"},{"name":"ViewCheck-0.1.3-mac-arm64.zip.blockmap","size":126052,"digest":"sha256:08d0b6a2c43220133cb8f8f4ceabad23d6459c975c48d913ea5c217270e29914"},{"name":"ViewCheck-0.1.3-mac-x64.dmg","size":130135073,"digest":"sha256:92b17d1aff15449f8a66eed8211e054bbb3eaec17acd6d01cf7ed2ed15545285"},{"name":"ViewCheck-0.1.3-mac-x64.dmg.blockmap","size":136517,"digest":"sha256:b4c45e8b0a469ba03d8a599c375407741894d9d71df2dac51ae7cae58277a6e3"},{"name":"ViewCheck-0.1.3-mac-x64.zip","size":125098753,"digest":"sha256:3cd2089614af56a31cfd394186b0a4de580eaefc07ece1186c2ece2fd03dc71a"},{"name":"ViewCheck-0.1.3-mac-x64.zip.blockmap","size":132724,"digest":"sha256:605727d902e5f662c18d88fcd55cbc62869af719ea39082ef40fe328b0ab860f"},{"name":"ViewCheck-0.1.3-win-x64.exe","size":111053038,"digest":"sha256:55be6f3ad0db01ee412373facafc25f24b659ee3ec52128c4ecc7e477554d4bb"},{"name":"ViewCheck-Setup-0.1.3-x64.exe","size":122345740,"digest":"sha256:7e449a55df43ad7e8e283ed645881fc92ba92864e4238db105f2fa26cb5ff6ea"},{"name":"ViewCheck-Setup-0.1.3-x64.exe.blockmap","size":128109,"digest":"sha256:849de6893cd9d3a6dbd7abf744e0965f5315bc53485a04345291c687308cde94"},{"name":"latest-mac.yml","size":831,"digest":"sha256:5ef174677d5bcb44c40ee8ce2e49a8b85b1fad5f107ff25b05baaa5b14a9ace0"},{"name":"latest.yml","size":355,"digest":"sha256:68dff851eb248549919a60a8c2b852abe6c53b3df93588eccff8a1b32d29fc30"}]'
+    steps:
+      - name: Verify exact staged assets and publish stable Latest
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const repo=context.repo,src=process.env.APP_SHA,tag="v0.1.3";
+            const run=(await github.rest.actions.getWorkflowRun({...repo,run_id:Number(process.env.STAGE_RUN)})).data;
+            if(run.head_sha!==process.env.STAGE_SHA||run.conclusion!=="success"||run.name!=="Stage verified ViewCheck v0.1.3 release"||run.head_branch!=="ci/stage-viewcheck-v013")throw Error("Stage run mismatch");
+            const main=(await github.rest.git.getRef({...repo,ref:"heads/main"})).data.object;if(main.type!=="commit"||main.sha!==src)throw Error("Main is not validated candidate");
+            const expected=JSON.parse(process.env.ASSET_METADATA);
+            const release=(await github.rest.repos.getRelease({...repo,release_id:Number(process.env.RELEASE_ID)})).data;
+            if(!release.draft||release.prerelease||release.tag_name!==tag||release.target_commitish!==src)throw Error("Not the exact validated draft");
+            if(expected.length!==15||release.assets.length!==15)throw Error("Wrong asset count");
+            for(const row of expected){const a=release.assets.find(x=>x.name===row.name);if(!a||a.digest!==row.digest||a.size!==row.size||a.state!=="uploaded")throw Error("Unexpected asset "+row.name);core.info("Confirmed "+a.id+" "+a.name+" "+a.digest+" "+a.size)}
+            const prior=(await github.rest.repos.getReleaseByTag({...repo,tag:"v0.1.2"})).data;
+            if(prior.draft||prior.prerelease||prior.assets.length!==11)throw Error("Prior release missing or changed");
+            try{const ref=(await github.rest.git.getRef({...repo,ref:"tags/"+tag})).data.object;if(ref.type!=="commit"||ref.sha!==src)throw Error("Existing tag points elsewhere");}catch(e){if(e.status!==404)throw e;}
+            const published=(await github.rest.repos.updateRelease({...repo,release_id:release.id,draft:false,prerelease:false,make_latest:"true"})).data;
+            if(published.draft||published.prerelease||published.tag_name!==tag||published.id!==release.id)throw Error("Publish did not complete");
+            const tagRef=(await github.rest.git.getRef({...repo,ref:"tags/"+tag})).data.object;
+            const target=tagRef.type==="tag"?(await github.rest.git.getTag({...repo,tag_sha:tagRef.sha})).data.object:tagRef;
+            if(target.type!=="commit"||target.sha!==src)throw Error("Published tag source mismatch");
+            const latest=(await github.rest.repos.getLatestRelease(repo)).data;
+            if(latest.id!==release.id||latest.assets.length!==15||!latest.assets.every(a=>expected.some(x=>x.name===a.name&&x.digest===a.digest&&x.size===a.size)))throw Error("Latest release assets mismatch");
+            const old=(await github.rest.repos.getReleaseByTag({...repo,tag:"v0.1.2"})).data;
+            if(old.id!==prior.id||old.assets.length!==prior.assets.length||!prior.assets.every(a=>old.assets.some(b=>b.id===a.id&&b.size===a.size&&b.digest===a.digest)))throw Error("Prior release changed");
+            core.notice("Public Latest "+latest.html_url+" at "+src+" with 15 verified assets. Previous release intact.");
