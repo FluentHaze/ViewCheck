@@ -39,7 +39,7 @@ async function main() {
   let ws;
   try {
     let target;
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 450; i++) {
       try {
         const list = await (
           await fetch("http://127.0.0.1:" + port + "/json/list")
@@ -84,7 +84,7 @@ async function main() {
           if (pending.delete(id)) reject(Error("CDP timeout"));
         }, 25000).unref();
       });
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 450; i++) {
       if (
         await evaluate(
           "!!window.viewcheck&&!!document.body&&document.body.innerText.includes('ViewCheck')",
@@ -96,6 +96,12 @@ async function main() {
     const name = await evaluate("document.title");
     assert.equal(name, "ViewCheck");
     const before = await evaluate("window.viewcheck.state()");
+    const version=process.argv[3];
+    if(version){
+      const update=await evaluate("window.viewcheck.updateState()");
+      assert.equal(update.currentVersion, version);
+      assert.equal(update.status, executable.endsWith("-win-x64.exe")?"manual":"idle");
+    }
     assert.equal(before.projects.length, 0, "test profile is not empty");
     const id = await evaluate(
       "window.viewcheck.saveProject(" +
@@ -117,6 +123,10 @@ async function main() {
       "window.viewcheck.image(" + JSON.stringify(run) + ",'390x844')",
     );
     assert(image.startsWith("data:image/png;base64,"));
+    const png=Buffer.from(image.split(",")[1],"base64");
+    assert.equal(png.toString("hex",0,8),"89504e470d0a1a0a");
+    assert.equal(png.readUInt32BE(16),390);
+    assert.equal(png.readUInt32BE(20),844);
     assert(
       (await fs.readdir(profile)).includes("viewcheck-data"),
       "app used unexpected profile",
@@ -130,6 +140,10 @@ async function main() {
     await wait(500);
   } finally {
     ws?.close();
+    if(process.platform==="win32"){
+      try{require("node:child_process").execFileSync("taskkill.exe",["/PID",String(child.pid),"/T","/F"],{stdio:"ignore"});}catch{}
+      if(executable.endsWith("-win-x64.exe"))try{require("node:child_process").execFileSync("taskkill.exe",["/IM","ViewCheck.exe","/T","/F"],{stdio:"ignore"});}catch{}
+    }
     child.kill("SIGTERM");
     fixture.closeAllConnections();
     fixture.close();

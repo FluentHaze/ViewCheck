@@ -2,8 +2,8 @@ const fs = require('node:fs'), path = require('node:path'), assert = require('no
 const crypto = require('node:crypto');
 const yaml = require('js-yaml');
 const asar = require('@electron/asar');
-const version = '0.1.2', repo = process.cwd(), dir = path.join(repo,'release');
-const setup = 'ViewCheck-Setup-0.1.2-x64.exe', portable = 'ViewCheck-0.1.2-win-x64.exe';
+const version = '0.1.3', repo = process.cwd(), dir = path.join(repo,'release');
+const setup = 'ViewCheck-Setup-0.1.3-x64.exe', portable = 'ViewCheck-0.1.3-win-x64.exe';
 const manifest = yaml.load(fs.readFileSync(path.join(dir,'latest.yml'),'utf8'));
 assert.equal(manifest.version,version);
 assert.deepEqual(manifest.files.map(x=>x.url),[setup]);
@@ -21,5 +21,5 @@ for(const d of ['electron','dist']) for(const item of fs.readdirSync(d,{recursiv
 }
 assert.equal(JSON.parse(asar.extractFile(bundle,'package.json')).version,version);
 assert(fs.readFileSync(path.join(dir,'win-unpacked','resources','app-update.yml'),'utf8').includes('repo: ViewCheck'));
-fs.writeFileSync(path.join(dir,'SHA256SUMS-Windows-v0.1.2.txt'),names.map(n=>crypto.createHash('sha256').update(fs.readFileSync(path.join(dir,n))).digest('hex')+'  '+n).join('\n')+'\n');
+fs.writeFileSync(path.join(dir,'SHA256SUMS-Windows-v0.1.3.txt'),names.map(n=>crypto.createHash('sha256').update(fs.readFileSync(path.join(dir,n))).digest('hex')+'  '+n).join('\n')+'\n');
 console.log('PASS: x64 app, exact runtime bytes/version, setup SHA512 & size, blockmap, portable and SHA256');

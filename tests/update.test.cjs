@@ -192,3 +192,13 @@ test("mounted, relocated or invalid install targets rejected; helper has no priv
   assert.match(replacement, /previous.app/);
   assert.match(replacement, /launch-failed/);
 });
+
+test("multiarch release manifest selects only the matching Mac DMG", () => {
+  const arm = {url: "ViewCheck-0.1.3-mac-arm64.dmg",sha512:sha(Buffer.from("arm")),size:3};
+  const intel = {url: "ViewCheck-0.1.3-mac-x64.dmg",sha512:sha(Buffer.from("intel")),size:5};
+  const merged={version:"0.1.3",tag:"v0.1.3",path:"ViewCheck-0.1.3-mac-arm64.zip",files:[arm,{...arm,url:"ViewCheck-0.1.3-mac-arm64.zip"},intel,{...intel,url:"ViewCheck-0.1.3-mac-x64.zip"}]};
+  assert.equal(selectMacAsset(merged,"x64","0.1.2").sha512,intel.sha512);
+  assert.equal(selectMacAsset(merged,"arm64","0.1.2").sha512,arm.sha512);
+  assert.throws(()=>selectMacAsset({...merged,files:[arm]},"x64","0.1.2"));
+  assert.throws(()=>selectMacAsset({...merged,files:[intel,intel]},"x64","0.1.2"));
+});

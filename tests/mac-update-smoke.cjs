@@ -122,9 +122,11 @@ async function runningAt(app, profile) {
     .map((m) => Number(m[1]));
 }
 async function main() {
-  const [old, candidate] = process.argv.slice(2);
+  const [old, candidate, oldVersion = "0.1.1", newVersion = "0.1.2", arch = "arm64"] = process.argv.slice(2);
+  assert.equal(process.platform, "darwin");
+  assert.equal(process.arch, arch);
   assert(path.isAbsolute(old) && path.isAbsolute(candidate));
-  assert.equal(await plist(old), "0.1.1");
+  assert.equal(await plist(old), oldVersion);
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "viewcheck-update-qa-"))),
     app = path.join(root, "ViewCheck.app"),
     profile = path.join(root, "profile");
@@ -169,11 +171,11 @@ async function main() {
     await fs.copyFile(candidate, dmg);
     const content = await fs.readFile(dmg);
     const metadata = {
-      version: "0.1.2",
-      tag: "v0.1.2",
+      version: newVersion,
+      tag: "v" + newVersion,
       files: [
         {
-          url: "ViewCheck-0.1.2-mac-arm64.dmg",
+          url: `ViewCheck-${newVersion}-mac-${arch}.dmg`,
           sha512: crypto.createHash("sha512").update(content).digest("base64"),
           size: content.length,
         },
@@ -200,7 +202,7 @@ async function main() {
     proc = null;
     await until(
       "native bundle replaced",
-      async () => (await plist(app)) === "0.1.2",
+      async () => (await plist(app)) === newVersion,
       45000,
     );
     const newPid = await until(
@@ -241,7 +243,7 @@ async function main() {
     );
     assert.equal(
       (await proc.evaluate("window.viewcheck.updateState()")).currentVersion,
-      "0.1.2",
+      newVersion,
     );
     assert(
       !(await proc.evaluate(
@@ -250,7 +252,7 @@ async function main() {
     );
     succeeded = true;
     console.log(
-      "PASS: real 0.1.1 signed packaged UI restored verified fixture DMG, installed 0.1.2 via native helper, restart receipt committed replacement, settings/project/guide persisted",
+      `PASS: ${arch} ${oldVersion} signed packaged UI restored verified fixture DMG, installed ${newVersion} via native helper, restart receipt committed replacement, settings/project/guide persisted`,
     );
   } finally {
     await stop(proc).catch(() => {});

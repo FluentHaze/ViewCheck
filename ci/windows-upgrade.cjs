@@ -20,14 +20,14 @@ async function main(){
  assert.equal(process.platform,'win32');
  const [exe,releaseDir]=process.argv.slice(2);
  const profile=await fs.mkdtemp(path.join(os.tmpdir(),'viewcheck-upgrade-'));
- const names=new Set(['latest.yml','ViewCheck-Setup-0.1.2-x64.exe','ViewCheck-Setup-0.1.2-x64.exe.blockmap']);
+ const names=new Set(['latest.yml','ViewCheck-Setup-0.1.3-x64.exe','ViewCheck-Setup-0.1.3-x64.exe.blockmap']);
  const requests=[];
  const server=http.createServer(async(q,r)=>{
   const name=new URL(q.url,'http://localhost').pathname.slice(1);
   requests.push(name);
   try{
    if(!names.has(name)){r.writeHead(404).end();return}
-   let data=await fs.readFile(path.join(releaseDir,name));if(name==='latest.yml')data=Buffer.concat([data,Buffer.from('\ntag: v0.1.2\n')]);
+   let data=await fs.readFile(path.join(releaseDir,name));if(name==='latest.yml')data=Buffer.concat([data,Buffer.from('\ntag: v0.1.3\n')]);
    const range=/^bytes=(\d+)-(\d*)$/.exec(q.headers.range||'');
    if(range){const from=Number(range[1]),to=range[2]?Math.min(Number(range[2]),data.length-1):data.length-1;if(from>to){r.writeHead(416).end();return}r.writeHead(206,{'Content-Length':to-from+1,'Content-Range':'bytes '+from+'-'+to+'/'+data.length,'Accept-Ranges':'bytes'});r.end(q.method==='HEAD'?undefined:data.subarray(from,to+1));return}
    r.writeHead(200,{'Content-Length':data.length,'Content-Type':'application/octet-stream','Accept-Ranges':'bytes'});r.end(q.method==='HEAD'?undefined:data);
@@ -37,12 +37,12 @@ async function main(){
  let baseline, next;
  try{
   baseline=await connect(exe,profile,{VIEWCHECK_TEST_FEED:'http://127.0.0.1:'+server.address().port+'/'});
-  assert.equal((await baseline.evaluate('window.viewcheck.updateState()')).currentVersion,'0.1.1');
+  assert.equal((await baseline.evaluate('window.viewcheck.updateState()')).currentVersion,'0.1.2');
   const id=await baseline.evaluate("window.viewcheck.saveProject({name:'Windows upgrade sentinel',url:'http://localhost:5173',viewports:[{label:'Mobile',width:390,height:844}]})");
   await baseline.evaluate('window.viewcheck.guideComplete()');
-  let state=await baseline.evaluate("window.viewcheck.updateAction('check')");assert.equal(state.status,'available',JSON.stringify(state));assert.equal(state.version,'0.1.2');
+  let state=await baseline.evaluate("window.viewcheck.updateAction('check')");assert.equal(state.status,'available',JSON.stringify(state));assert.equal(state.version,'0.1.3');
   state=await baseline.evaluate("window.viewcheck.updateAction('download')");assert.equal(state.status,'downloaded',JSON.stringify(state));assert.equal(state.percent,100);
-  assert(requests.includes('latest.yml'));assert(requests.includes('ViewCheck-Setup-0.1.2-x64.exe'));
+  assert(requests.includes('latest.yml'));assert(requests.includes('ViewCheck-Setup-0.1.3-x64.exe'));
   console.log('PASS: renderer IPC discovery, full download and checksum verification');
   // Installer exits/closes the renderer immediately; a lost CDP response is expected.
   baseline.evaluate("window.viewcheck.updateAction('install')").catch(()=>{});
@@ -62,7 +62,7 @@ async function main(){
   killApp();await sleep(1500);
   next=await connect(exe,profile,{});
   const after=await next.evaluate('window.viewcheck.state()');
-  assert.equal((await next.evaluate('window.viewcheck.updateState()')).currentVersion,'0.1.2');
+  assert.equal((await next.evaluate('window.viewcheck.updateState()')).currentVersion,'0.1.3');
   assert.equal(after.guideDismissed,true);assert(after.projects.some(x=>x.id===id&&x.name==='Windows upgrade sentinel'));
   console.log('PASS: restarted exact candidate preserves saved project and onboarding');
  }finally{baseline?.ws.close();next?.ws.close();killApp();server.closeAllConnections();server.close();await sleep(1000);await fs.rm(profile,{recursive:true,force:true}).catch(()=>{})}

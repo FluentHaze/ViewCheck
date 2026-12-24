@@ -1,0 +1,164 @@
+# Validation only: never creates a tag, Release, or production deployment.
+name: ViewCheck v0.1.3 macOS native validation
+on:
+  push:
+    branches: ["ci/viewcheck-v013-intel*"]
+permissions:
+  contents: read
+concurrency:
+  group: viewcheck-validate-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  mac:
+    name: Native macOS ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+            cpu: arm64
+            folder: mac-arm64
+          - runner: macos-15-intel
+            arch: x64
+            cpu: x86_64
+            folder: mac
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      EXPECTED_SHA: ${{ github.sha }}
+      VERSION: "0.1.3"
+      ARCH: ${{ matrix.arch }}
+      CPU: ${{ matrix.cpu }}
+      MAC_FOLDER: ${{ matrix.folder }}
+    steps:
+      - name: Validate immutable input
+        shell: bash
+        run: |
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(uname -m)" = "$CPU"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Assert source and package version
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          node -e 'const p=require("./package.json"),l=require("./package-lock.json");if(p.version!==process.env.VERSION||l.version!==p.version||l.packages[""].version!==p.version)process.exit(1)'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.1"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run build
+      - name: Real Electron guide, workspace and update transport
+        run: |
+          ./node_modules/.bin/electron . --smoke-test
+          ./node_modules/.bin/electron scripts/test-update-fetch.cjs
+      - name: Package candidate without publishing
+        run: |
+          ./node_modules/.bin/electron-builder --mac dmg zip --${{ matrix.arch }} --publish never
+      - name: Verify exact installer assets and updater metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="release/$MAC_FOLDER/ViewCheck.app"
+          dmg="release/ViewCheck-$VERSION-mac-$ARCH.dmg"
+          zip="release/ViewCheck-$VERSION-mac-$ARCH.zip"
+          codesign --verify --deep --strict "$app"
+          codesign -dv --verbose=2 "$app" 2>&1 | grep 'Signature=adhoc'
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$VERSION"
+          test "$(/usr/bin/lipo -archs "$app/Contents/MacOS/ViewCheck")"  = "$CPU"
+          hdiutil verify "$dmg"
+          temp="$(mktemp -d)"
+          mkdir "$temp/mount" "$temp/zip"
+          cleanup() { hdiutil detach "$temp/mount" >/dev/null 2>&1 || true; rm -rf "$temp"; }
+          trap cleanup EXIT
+          hdiutil attach -readonly -nobrowse -mountpoint "$temp/mount" "$dmg" >/dev/null
+          ditto -x -k "$zip" "$temp/zip"
+          test "$(readlink "$temp/mount/Applications")" = /Applications
+          test -f "$temp/mount/.DS_Store"
+          test -f "$temp/mount/.background.tiff"
+          test -f "$temp/mount/打开隐私与安全性.inetloc"
+          test "$(plutil -extract URL raw -o - "$temp/mount/打开隐私与安全性.inetloc")" = x-apple.systempreferences:com.apple.preference.security
+          test "$(lipo -archs "$app/Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework")" = "$CPU"
+          for bundle in "$temp/mount/ViewCheck.app" "$temp/zip/ViewCheck.app"; do
+            codesign --verify --deep --strict "$bundle"
+            test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$bundle/Contents/Info.plist")" = "$VERSION"
+            test "$(lipo -archs "$bundle/Contents/MacOS/ViewCheck")" = "$CPU"
+            cmp "$app/Contents/Resources/app.asar" "$bundle/Contents/Resources/app.asar"
+          done
+          mkdir "$temp/installed"
+          ditto "$temp/mount/ViewCheck.app" "$temp/installed/ViewCheck.app"
+          hdiutil detach "$temp/mount" >/dev/null
+          node tests/packaged-smoke.cjs "$temp/installed/ViewCheck.app/Contents/MacOS/ViewCheck" "$VERSION"
+          node tests/packaged-smoke.cjs "$temp/zip/ViewCheck.app/Contents/MacOS/ViewCheck" "$VERSION"
+          node <<'JS'
+          const fs=require("node:fs"),crypto=require("node:crypto"),assert=require("node:assert/strict"),path=require("node:path"),yaml=require("js-yaml"),asar=require("@electron/asar");
+          const version=process.env.VERSION, arch=process.env.ARCH, root="release";
+          const manifest=yaml.load(fs.readFileSync(path.join(root,"latest-mac.yml"),"utf8"));
+          assert.equal(manifest.version,version);
+          assert.deepEqual(manifest.files.map(x=>x.url).sort(),["ViewCheck-"+version+"-mac-"+arch+".dmg","ViewCheck-"+version+"-mac-"+arch+".zip"]);
+          for(const f of manifest.files){const b=fs.readFileSync(path.join(root,f.url));assert.equal(f.size,b.length);assert.equal(f.sha512,crypto.createHash("sha512").update(b).digest("base64"));assert(fs.statSync(path.join(root,f.url+".blockmap")).size>0);}
+          const primary=manifest.files.find(x=>x.url===manifest.path);assert(primary);assert.equal(manifest.sha512,primary.sha512);
+          const bundle=path.join(root,process.env.MAC_FOLDER+"/ViewCheck.app/Contents/Resources/app.asar");
+          for(const dir of ["electron","dist"]) for(const item of fs.readdirSync(dir,{recursive:true})){
+            const file=path.join(dir,item);
+            if(!fs.statSync(file).isFile()||file==="electron/smoke.cjs")continue;
+            assert(asar.extractFile(bundle,file).equals(fs.readFileSync(file)),file);
+          }
+          assert.equal(JSON.parse(asar.extractFile(bundle,"package.json")).version,version);
+          assert.equal(fs.readFileSync(path.join(root,process.env.MAC_FOLDER+"/ViewCheck.app/Contents/Resources/app-update.yml"),"utf8").includes("repo: ViewCheck"),true);
+          console.log("PASS: both manifest assets SHA-512/size, blockmaps, source runtime bytes, immutable version");
+          JS
+          cd release
+          shasum -a 256 "ViewCheck-$VERSION-mac-$ARCH.dmg" "ViewCheck-$VERSION-mac-$ARCH.zip" "ViewCheck-$VERSION-mac-$ARCH.dmg.blockmap" "ViewCheck-$VERSION-mac-$ARCH.zip.blockmap" latest-mac.yml > "SHA256SUMS-Mac-$ARCH-v$VERSION.txt"
+          shasum -c "SHA256SUMS-Mac-$ARCH-v$VERSION.txt"
+      - name: Obtain published ARM64 previous release
+        if: matrix.arch == 'arm64'
+        run: |
+          curl --fail --location --retry 2 'https://github.com/FluentHaze/ViewCheck/releases/download/v0.1.2/ViewCheck-0.1.2-mac-arm64.zip' -o "$RUNNER_TEMP/previous.zip"
+          echo 'b5b8e95eb23af4c9e2e3bf3787bd8651d0e9467e08c268f44c4fadb15ebe3f08  '"$RUNNER_TEMP/previous.zip" | shasum -a 256 -c
+          mkdir "$RUNNER_TEMP/previous"
+          ditto -x -k "$RUNNER_TEMP/previous.zip" "$RUNNER_TEMP/previous"
+          echo "OLD_APP=$RUNNER_TEMP/previous/ViewCheck.app" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        if: matrix.arch == 'x64'
+        with:
+          ref: 459785d734b2ea53879ae44de064f8350ecd2fbb
+          path: previous-source
+          persist-credentials: false
+      - name: Build disposable Intel previous-version fixture from v0.1.2 source
+        if: matrix.arch == 'x64'
+        working-directory: previous-source
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = 459785d734b2ea53879ae44de064f8350ecd2fbb
+          test "$(node -p 'require("./package.json").version')" = 0.1.2
+          npm ci --no-audit --no-fund
+          npm run build
+          ./node_modules/.bin/electron-builder --mac dir --x64 --publish never
+          test "$(lipo -archs "$PWD/release/mac/ViewCheck.app/Contents/MacOS/ViewCheck")" = x86_64
+          codesign --verify --deep --strict "$PWD/release/mac/ViewCheck.app"
+          echo "OLD_APP=$PWD/release/mac/ViewCheck.app" >> "$GITHUB_ENV"
+      - name: Native upgrade and rollback on exact architecture
+        run: |
+          node tests/mac-update-smoke.cjs "$OLD_APP" "$PWD/release/ViewCheck-$VERSION-mac-$ARCH.dmg" 0.1.2 0.1.3 "$ARCH"
+          node tests/mac-rollback-smoke.cjs "$OLD_APP" "$PWD/release/$MAC_FOLDER/ViewCheck.app" 0.1.2 0.1.3
+      - name: Upload exact validated release candidate (not a Release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: viewcheck-v0.1.3-mac-${{ matrix.arch }}-validated
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+          path: |
+            release/ViewCheck-0.1.3-mac-${{ matrix.arch }}.dmg
+            release/ViewCheck-0.1.3-mac-${{ matrix.arch }}.zip
+            release/ViewCheck-0.1.3-mac-${{ matrix.arch }}.dmg.blockmap
+            release/ViewCheck-0.1.3-mac-${{ matrix.arch }}.zip.blockmap
+            release/latest-mac.yml
+            release/SHA256SUMS-Mac-${{ matrix.arch }}-v0.1.3.txt
