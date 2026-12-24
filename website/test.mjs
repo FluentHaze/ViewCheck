@@ -17,13 +17,15 @@ test('both deployment bases: static locale links, assets, doc structure and no J
       assert.ok(html.includes(`href="${base}styles.css"`));
       assert.ok(html.includes(`href="${base}favicon.svg"`));
       assert.ok(html.includes(`href="${other}" hreflang=`));
-      assert.ok(html.includes('https://github.com/FluentHaze/ViewCheck/releases/tag/v0.1.2'));
-      const packages=[...html.matchAll(/href="(https:\/\/github\.com\/FluentHaze\/ViewCheck\/releases\/download\/v0\.1\.2\/[^"]+)"/g)].map(x=>x[1]);
+      assert.ok(html.includes('https://github.com/FluentHaze/ViewCheck/releases/tag/v0.1.3'));
+      const packages=[...html.matchAll(/href="(https:\/\/github\.com\/FluentHaze\/ViewCheck\/releases\/download\/v0\.1\.3\/[^"]+)"/g)].map(x=>x[1]);
       assert.deepEqual(packages, [
-        'https://github.com/FluentHaze/ViewCheck/releases/download/v0.1.2/ViewCheck-0.1.2-mac-arm64.dmg',
-        'https://github.com/FluentHaze/ViewCheck/releases/download/v0.1.2/ViewCheck-0.1.2-mac-arm64.zip',
-        'https://github.com/FluentHaze/ViewCheck/releases/download/v0.1.2/ViewCheck-Setup-0.1.2-x64.exe',
-        'https://github.com/FluentHaze/ViewCheck/releases/download/v0.1.2/ViewCheck-0.1.2-win-x64.exe'
+        'https://github.com/FluentHaze/ViewCheck/releases/download/v0.1.3/ViewCheck-0.1.3-mac-arm64.dmg',
+        'https://github.com/FluentHaze/ViewCheck/releases/download/v0.1.3/ViewCheck-0.1.3-mac-arm64.zip',
+        'https://github.com/FluentHaze/ViewCheck/releases/download/v0.1.3/ViewCheck-0.1.3-mac-x64.dmg',
+        'https://github.com/FluentHaze/ViewCheck/releases/download/v0.1.3/ViewCheck-0.1.3-mac-x64.zip',
+        'https://github.com/FluentHaze/ViewCheck/releases/download/v0.1.3/ViewCheck-Setup-0.1.3-x64.exe',
+        'https://github.com/FluentHaze/ViewCheck/releases/download/v0.1.3/ViewCheck-0.1.3-win-x64.exe'
       ]);
       assert.ok(html.includes('v0.1.0'));
       assert.ok(html.includes('Intel'));
