@@ -1,0 +1,31 @@
+name: Verify published ViewCheck v0.1.3 downloads
+on:
+  push:
+    branches: ["ci/verify-viewcheck-v013"]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ASSET_METADATA: '[{"name":"SHA256SUMS-Mac-v0.1.3.txt","size":877,"digest":"sha256:cda6af228c83c854076088946c4e1b6a97ed19ee28518057fafaaec70ceaf583"},{"name":"SHA256SUMS-Windows-v0.1.3.txt","size":372,"digest":"sha256:1428c5577cadcf190f5c965300928c9cf51b55cc24953351657b2ea3643ce0f2"},{"name":"ViewCheck-0.1.3-mac-arm64.dmg","size":124402074,"digest":"sha256:a758f9f2177b21d818319d646c4eac782798fdab72847405dbcdc636cf262e62"},{"name":"ViewCheck-0.1.3-mac-arm64.dmg.blockmap","size":131840,"digest":"sha256:a11454bb9264d80db1a9b40383c03bada37db3d8e1aceaa50718b267d301b806"},{"name":"ViewCheck-0.1.3-mac-arm64.zip","size":119372924,"digest":"sha256:f9769733871d52c195773b77f08f9e437c48be6d894a0181fc671e86280f39b1"},{"name":"ViewCheck-0.1.3-mac-arm64.zip.blockmap","size":126052,"digest":"sha256:08d0b6a2c43220133cb8f8f4ceabad23d6459c975c48d913ea5c217270e29914"},{"name":"ViewCheck-0.1.3-mac-x64.dmg","size":130135073,"digest":"sha256:92b17d1aff15449f8a66eed8211e054bbb3eaec17acd6d01cf7ed2ed15545285"},{"name":"ViewCheck-0.1.3-mac-x64.dmg.blockmap","size":136517,"digest":"sha256:b4c45e8b0a469ba03d8a599c375407741894d9d71df2dac51ae7cae58277a6e3"},{"name":"ViewCheck-0.1.3-mac-x64.zip","size":125098753,"digest":"sha256:3cd2089614af56a31cfd394186b0a4de580eaefc07ece1186c2ece2fd03dc71a"},{"name":"ViewCheck-0.1.3-mac-x64.zip.blockmap","size":132724,"digest":"sha256:605727d902e5f662c18d88fcd55cbc62869af719ea39082ef40fe328b0ab860f"},{"name":"ViewCheck-0.1.3-win-x64.exe","size":111053038,"digest":"sha256:55be6f3ad0db01ee412373facafc25f24b659ee3ec52128c4ecc7e477554d4bb"},{"name":"ViewCheck-Setup-0.1.3-x64.exe","size":122345740,"digest":"sha256:7e449a55df43ad7e8e283ed645881fc92ba92864e4238db105f2fa26cb5ff6ea"},{"name":"ViewCheck-Setup-0.1.3-x64.exe.blockmap","size":128109,"digest":"sha256:849de6893cd9d3a6dbd7abf744e0965f5315bc53485a04345291c687308cde94"},{"name":"latest-mac.yml","size":831,"digest":"sha256:5ef174677d5bcb44c40ee8ce2e49a8b85b1fad5f107ff25b05baaa5b14a9ace0"},{"name":"latest.yml","size":355,"digest":"sha256:68dff851eb248549919a60a8c2b852abe6c53b3df93588eccff8a1b32d29fc30"}]'
+    steps:
+      - name: Download every exact public release asset and check content hashes
+        shell: bash
+        run: |
+          mkdir -p public
+          python3 - <<'PY'
+          import os,json,subprocess,pathlib,hashlib
+          rows=json.loads(os.environ['ASSET_METADATA'])
+          root='https://github.com/FluentHaze/ViewCheck/releases/download/v0.1.3/'
+          for a in rows:
+              name=a['name'];p=pathlib.Path('public')/name
+              subprocess.run(['curl','--fail','--silent','--show-error','--location','--retry','2','--max-time','90',root+name,'-o',str(p)],check=True)
+              assert p.stat().st_size==a['size'],name
+              with p.open('rb') as f: assert 'sha256:'+hashlib.file_digest(f,'sha256').hexdigest()==a['digest'],name
+              print('Verified actual public bytes',name,a['size'],flush=True)
+          PY
+          cd public
+          sha256sum -c SHA256SUMS-Mac-v0.1.3.txt
+          sha256sum -c SHA256SUMS-Windows-v0.1.3.txt
